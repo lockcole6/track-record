@@ -199,9 +199,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.cloud_outlined, color: Color(0xFF8888AA)),
-              title: const Text('Supabaseに移行する', style: TextStyle(color: Color(0xFF8888AA))),
-              subtitle: const Text('ブラウザのキャッシュをクリア後、再起動で選択できます', style: TextStyle(fontSize: 11)),
-              onTap: () {},
+              title: const Text('最初の画面に戻る', style: TextStyle(color: Color(0xFF8888AA))),
+              subtitle: const Text('モード選択をやり直せます', style: TextStyle(fontSize: 11)),
+              onTap: () async {
+                await AppStorage.clearMode();
+                if (context.mounted) context.go('/welcome');
+              },
             ),
           ]
           else
