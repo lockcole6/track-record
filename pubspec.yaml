@@ -1,0 +1,30 @@
+name: track_record
+description: "陸上タイム記録アプリ"
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.1
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  supabase_flutter: ^2.8.4
+  fl_chart: ^0.70.2
+  go_router: ^14.8.1
+  intl: ^0.20.2
+  google_fonts: ^6.2.1
+  flutter_dotenv: ^5.2.1
+  hive_flutter: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - .env

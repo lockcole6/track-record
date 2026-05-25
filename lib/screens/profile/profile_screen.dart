@@ -1,0 +1,220 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import '../../core/local_storage.dart';
+import '../../core/supabase_client.dart';
+import '../../models/profile.dart';
+
+class ProfileScreen extends StatefulWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  Profile? _profile;
+  Map<String, int> _stats = {};
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _isLoading = true);
+    if (AppStorage.isLocalMode) {
+      final records = AppStorage.getRecords();
+      final counts = <String, int>{};
+      for (final r in records) {
+        counts[r.event] = (counts[r.event] ?? 0) + 1;
+      }
+      setState(() {
+        _stats = {'total': records.length, ...counts};
+        _isLoading = false;
+      });
+      return;
+    }
+    try {
+      final userId = supabase.auth.currentUser!.id;
+      final profileData = await supabase.from('profiles').select().eq('id', userId).maybeSingle();
+      final countData = await supabase.from('time_records').select().eq('user_id', userId);
+      final records = countData as List;
+      final statsByEvent = <String, int>{};
+      for (final r in records) {
+        final event = r['event'] as String;
+        statsByEvent[event] = (statsByEvent[event] ?? 0) + 1;
+      }
+      setState(() {
+        _profile = profileData != null ? Profile.fromJson(profileData) : null;
+        _stats = {'total': records.length, ...statsByEvent};
+      });
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _editName() async {
+    final controller = TextEditingController(text: AppStorage.displayName);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1C1C28),
+        title: const Text('名前を変更'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: '表示名'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('キャンセル')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (result != null && result.isNotEmpty) {
+      await AppStorage.setDisplayName(result);
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final displayName = AppStorage.isLocalMode ? AppStorage.displayName : (_profile?.displayName ?? '未設定');
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('プロフィール')),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  _buildProfileCard(displayName),
+                  const SizedBox(height: 20),
+                  _buildStats(),
+                  const SizedBox(height: 20),
+                  _buildActions(context),
+                ],
+              ),
+            ),
+    );
+  }
+
+  Widget _buildProfileCard(String displayName) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          CircleAvatar(
+            radius: 36,
+            backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
+            child: Text(
+              displayName[0].toUpperCase(),
+              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(displayName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              if (AppStorage.isLocalMode) ...[
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: _editName,
+                  child: Icon(Icons.edit_outlined, size: 16, color: Theme.of(context).colorScheme.primary),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            AppStorage.isLocalMode ? 'ローカルモード' : (supabase.auth.currentUser?.email ?? ''),
+            style: const TextStyle(fontSize: 13, color: Color(0xFF8888AA)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStats() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('記録統計', style: TextStyle(fontSize: 13, color: Color(0xFF8888AA), fontWeight: FontWeight.w600, letterSpacing: 1)),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              _statItem('合計記録数', '${_stats['total'] ?? 0}回'),
+              _statItem('100m', '${_stats['100m'] ?? 0}回'),
+              _statItem('200m', '${_stats['200m'] ?? 0}回'),
+              _statItem('400m', '${_stats['400m'] ?? 0}回'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statItem(String label, String value) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA))),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActions(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          if (AppStorage.isLocalMode) ...[
+            ListTile(
+              leading: Icon(Icons.storage_outlined, color: Theme.of(context).colorScheme.primary),
+              title: Text('ローカルモード使用中', style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+              subtitle: const Text('データはこのブラウザのみに保存されます', style: TextStyle(fontSize: 11)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.cloud_outlined, color: Color(0xFF8888AA)),
+              title: const Text('Supabaseに移行する', style: TextStyle(color: Color(0xFF8888AA))),
+              subtitle: const Text('ブラウザのキャッシュをクリア後、再起動で選択できます', style: TextStyle(fontSize: 11)),
+              onTap: () {},
+            ),
+          ]
+          else
+            ListTile(
+              leading: const Icon(Icons.logout, color: Colors.redAccent),
+              title: const Text('ログアウト', style: TextStyle(color: Colors.redAccent)),
+              onTap: () async {
+                await supabase.auth.signOut();
+                if (context.mounted) context.go('/auth');
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
