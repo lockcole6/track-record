@@ -183,6 +183,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Future<void> _confirmDeleteAll(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1C1C28),
+        title: const Text('記録を全削除'),
+        content: const Text('すべての記録を削除します。\nこの操作は取り消せません。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('キャンセル')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('全削除', style: TextStyle(color: Colors.redAccent)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    if (AppStorage.isLocalMode) {
+      for (final r in AppStorage.getRecords()) {
+        await AppStorage.deleteRecord(r.id);
+      }
+    } else {
+      await supabase.from('time_records').delete().eq('user_id', supabase.auth.currentUser!.id);
+    }
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('すべての記録を削除しました')),
+      );
+      _load();
+    }
+  }
+
   Widget _buildActions(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
@@ -197,6 +231,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
             subtitle: const Text('マイページからコピーした記録を一括インポート', style: TextStyle(fontSize: 11)),
             trailing: const Icon(Icons.chevron_right, color: Color(0xFF8888AA)),
             onTap: () => context.push('/import'),
+          ),
+          const Divider(height: 1, indent: 16),
+          ListTile(
+            leading: const Icon(Icons.delete_sweep_outlined, color: Colors.redAccent),
+            title: const Text('記録を全削除', style: TextStyle(color: Colors.redAccent)),
+            subtitle: const Text('すべての記録を削除します（取り消し不可）', style: TextStyle(fontSize: 11)),
+            onTap: () => _confirmDeleteAll(context),
           ),
           const Divider(height: 1, indent: 16),
           if (AppStorage.isLocalMode) ...[

@@ -81,14 +81,18 @@ class _TimeChartState extends State<TimeChart> {
       );
     }
 
-    final yValues = spots.map((s) => s.y).toList();
-    final minTime = yValues.reduce(min);
-    final maxTime = yValues.reduce(max);
+    // 近似曲線を先に計算してy範囲に含める
+    final trendSpots = _calcTrendLine(spots, totalDays);
+
+    final allYValues = [
+      ...spots.map((s) => s.y),
+      ...trendSpots.map((s) => s.y),
+    ];
+    final minTime = allYValues.reduce(min);
+    final maxTime = allYValues.reduce(max);
     final padding = (maxTime - minTime) < 0.5 ? 0.5 : (maxTime - minTime) * 0.2;
     final yMin = minTime - padding;
     final yMax = maxTime + padding;
-
-    final trendSpots = _calcTrendLine(spots, totalDays, yMin, yMax);
     final color = Theme.of(context).colorScheme.primary;
     final trendColor = Theme.of(context).colorScheme.secondary;
     final interval = max(1.0, (totalDays / 4).roundToDouble());
@@ -243,7 +247,7 @@ class _TimeChartState extends State<TimeChart> {
     );
   }
 
-  List<FlSpot> _calcTrendLine(List<FlSpot> spots, double maxX, double yMin, double yMax) {
+  List<FlSpot> _calcTrendLine(List<FlSpot> spots, double maxX) {
     if (spots.length < 2) return [];
     final n = spots.length.toDouble();
     final sumX = spots.fold(0.0, (s, p) => s + p.x);
@@ -255,8 +259,7 @@ class _TimeChartState extends State<TimeChart> {
     final m = (n * sumXY - sumX * sumY) / denom;
     final b = (sumY - m * sumX) / n;
     final x0 = spots.first.x;
-    double clamp(double y) => y.clamp(yMin - 1.0, yMax + 1.0);
-    return [FlSpot(x0, clamp(m * x0 + b)), FlSpot(maxX, clamp(m * maxX + b))];
+    return [FlSpot(x0, m * x0 + b), FlSpot(maxX, m * maxX + b)];
   }
 
   String _formatTime(double seconds) {

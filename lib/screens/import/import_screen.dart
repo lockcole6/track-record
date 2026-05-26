@@ -15,6 +15,8 @@ class _ImportScreenState extends State<ImportScreen> {
   final _controller = TextEditingController();
   List<TimeRecord>? _parsed;
   bool _isImporting = false;
+  bool _isParsing = false;
+  int _skippedCount = 0;
 
   @override
   void dispose() {
@@ -22,9 +24,41 @@ class _ImportScreenState extends State<ImportScreen> {
     super.dispose();
   }
 
-  void _parse() {
-    final results = _parseJaaf(_controller.text);
-    setState(() => _parsed = results);
+  Future<void> _parse() async {
+    setState(() { _isParsing = true; _parsed = null; _skippedCount = 0; });
+    try {
+      // 既存データのキーセットを構築
+      Set<String> existingKeys = {};
+      if (AppStorage.isLocalMode) {
+        existingKeys = AppStorage.getRecords().map((r) =>
+          '${r.event}|${DateFormat('yyyy-MM-dd').format(r.recordedAt)}|${r.timeSeconds.toStringAsFixed(2)}'
+        ).toSet();
+      } else {
+        final userId = supabase.auth.currentUser!.id;
+        final data = await supabase
+            .from('time_records')
+            .select('event, recorded_at, time_seconds')
+            .eq('user_id', userId);
+        existingKeys = (data as List).map((r) =>
+          '${r['event']}|${r['recorded_at']}|${(r['time_seconds'] as num).toDouble().toStringAsFixed(2)}'
+        ).toSet();
+      }
+
+      final allParsed = _parseJaaf(_controller.text);
+      final newRecords = allParsed.where((r) {
+        final key = '${r.event}|${DateFormat('yyyy-MM-dd').format(r.recordedAt)}|${r.timeSeconds.toStringAsFixed(2)}';
+        return !existingKeys.contains(key);
+      }).toList();
+
+      if (mounted) {
+        setState(() {
+          _parsed = newRecords;
+          _skippedCount = allParsed.length - newRecords.length;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isParsing = false);
+    }
   }
 
   Future<void> _import() async {
@@ -119,8 +153,10 @@ class _ImportScreenState extends State<ImportScreen> {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton(
-                onPressed: _parse,
-                child: const Text('解析する'),
+                onPressed: _isParsing ? null : _parse,
+                child: _isParsing
+                    ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('解析する'),
               ),
             ),
             if (_parsed != null) ...[
@@ -128,19 +164,30 @@ class _ImportScreenState extends State<ImportScreen> {
               Row(
                 children: [
                   Text(
-                    '${_parsed!.length}件の記録が見つかりました',
+                    '${_parsed!.length}件の新規記録が見つかりました',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       color: Theme.of(context).colorScheme.primary,
                     ),
                   ),
+                  if (_skippedCount > 0) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      '（$_skippedCount件は重複のためスキップ）',
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF8888AA)),
+                    ),
+                  ],
                 ],
               ),
               if (_parsed!.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text('有効な記録が見つかりませんでした。\n欠場・記録なしの行は除外されます。',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF8888AA))),
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    _skippedCount > 0
+                        ? 'すべて既存データと重複しています。'
+                        : '有効な記録が見つかりませんでした。\n欠場・記録なしの行は除外されます。',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF8888AA)),
+                  ),
                 )
               else ...[
                 const SizedBox(height: 12),
