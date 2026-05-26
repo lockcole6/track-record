@@ -8,6 +8,7 @@ import 'screens/home/home_screen.dart';
 import 'screens/record/record_list_screen.dart';
 import 'screens/record/record_form_screen.dart';
 import 'screens/profile/profile_screen.dart';
+import 'screens/import/import_screen.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 final _shellNavigatorKey = GlobalKey<NavigatorState>();
@@ -62,6 +63,11 @@ final appRouter = GoRouter(
         GoRoute(path: '/records', builder: (_, __) => const RecordListScreen()),
         GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
       ],
+    ),
+    GoRoute(
+      parentNavigatorKey: _rootNavigatorKey,
+      path: '/import',
+      builder: (_, __) => const ImportScreen(),
     ),
     GoRoute(
       parentNavigatorKey: _rootNavigatorKey,

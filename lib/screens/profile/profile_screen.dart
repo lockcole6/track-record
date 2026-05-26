@@ -191,6 +191,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       child: Column(
         children: [
+          ListTile(
+            leading: Icon(Icons.upload_file_outlined, color: Theme.of(context).colorScheme.primary),
+            title: const Text('JAAFデータを取り込む'),
+            subtitle: const Text('マイページからコピーした記録を一括インポート', style: TextStyle(fontSize: 11)),
+            trailing: const Icon(Icons.chevron_right, color: Color(0xFF8888AA)),
+            onTap: () => context.push('/import'),
+          ),
+          const Divider(height: 1, indent: 16),
           if (AppStorage.isLocalMode) ...[
             ListTile(
               leading: Icon(Icons.storage_outlined, color: Theme.of(context).colorScheme.primary),

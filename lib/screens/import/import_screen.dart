@@ -1,0 +1,305 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import '../../core/local_storage.dart';
+import '../../core/supabase_client.dart';
+import '../../models/time_record.dart';
+
+class ImportScreen extends StatefulWidget {
+  const ImportScreen({super.key});
+
+  @override
+  State<ImportScreen> createState() => _ImportScreenState();
+}
+
+class _ImportScreenState extends State<ImportScreen> {
+  final _controller = TextEditingController();
+  List<TimeRecord>? _parsed;
+  bool _isImporting = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _parse() {
+    final results = _parseJaaf(_controller.text);
+    setState(() => _parsed = results);
+  }
+
+  Future<void> _import() async {
+    if (_parsed == null || _parsed!.isEmpty) return;
+    setState(() => _isImporting = true);
+
+    try {
+      if (AppStorage.isLocalMode) {
+        for (final r in _parsed!) {
+          await AppStorage.saveRecord(r);
+        }
+      } else {
+        final userId = supabase.auth.currentUser!.id;
+        final data = _parsed!.map((r) => {
+          'user_id': userId,
+          'event': r.event,
+          'time_seconds': r.timeSeconds,
+          'wind_speed': r.windSpeed,
+          'lane': r.lane,
+          'meet_name': r.meetName,
+          'location': r.location,
+          'recorded_at': DateFormat('yyyy-MM-dd').format(r.recordedAt),
+        }).toList();
+        await supabase.from('time_records').insert(data);
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${_parsed!.length}件の記録を取り込みました')),
+        );
+        Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('取り込みに失敗しました: $e'), backgroundColor: Colors.redAccent),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isImporting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('JAAFデータを取り込む')),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3)),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('取り込み方法', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                  SizedBox(height: 6),
+                  Text(
+                    '1. JAAFマイページの記録検索を開く\n'
+                    '2. 100m（200m・400m）の記録を全選択してコピー\n'
+                    '3. 下のテキストエリアに貼り付け\n'
+                    '4.「解析」→「取り込む」',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF8888AA), height: 1.6),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            TextField(
+              controller: _controller,
+              maxLines: 10,
+              decoration: InputDecoration(
+                hintText: 'ここに貼り付け...',
+                hintStyle: const TextStyle(color: Color(0xFF5A5A6E)),
+                filled: true,
+                fillColor: Theme.of(context).cardColor,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+              style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: _parse,
+                child: const Text('解析する'),
+              ),
+            ),
+            if (_parsed != null) ...[
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Text(
+                    '${_parsed!.length}件の記録が見つかりました',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ],
+              ),
+              if (_parsed!.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('有効な記録が見つかりませんでした。\n欠場・記録なしの行は除外されます。',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF8888AA))),
+                )
+              else ...[
+                const SizedBox(height: 12),
+                ..._parsed!.map((r) => _PreviewRow(record: r)),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _isImporting ? null : _import,
+                    child: _isImporting
+                        ? const SizedBox(
+                            height: 20, width: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                          )
+                        : Text('${_parsed!.length}件を取り込む'),
+                  ),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PreviewRow extends StatelessWidget {
+  final TimeRecord record;
+  const _PreviewRow({required this.record});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(record.event,
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(DateFormat('yyyy/M/d').format(record.recordedAt),
+                    style: const TextStyle(fontSize: 11, color: Color(0xFF8888AA))),
+                if (record.meetName != null)
+                  Text(record.meetName!, style: const TextStyle(fontSize: 11, color: Color(0xFF666680)),
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+              ],
+            ),
+          ),
+          Text(record.formattedTime,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, fontFamily: 'monospace')),
+          if (record.windSpeed != null) ...[
+            const SizedBox(width: 6),
+            Text(record.windLabel, style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA))),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+List<TimeRecord> _parseJaaf(String text) {
+  final lines = text.split('\n');
+  final records = <TimeRecord>[];
+  final seen = <String>{};
+  String? currentEvent;
+
+  for (final rawLine in lines) {
+    final line = rawLine.trimRight();
+    if (line.trim().isEmpty) continue;
+
+    // イベントヘッダー
+    final t = line.trim();
+    if (t == '100m' || t == '200m' || t == '400m') {
+      currentEvent = t;
+      continue;
+    }
+
+    // テーブルヘッダー行をスキップ
+    if (t.startsWith('年度') || t.startsWith('試技順')) continue;
+
+    if (currentEvent == null) continue;
+
+    final cols = line.split('\t');
+    if (cols.length < 10) continue;
+
+    // 記録列（インデックス9）
+    final timeStr = cols[9].trim();
+    if (timeStr.isEmpty) continue;
+    final timeSeconds = double.tryParse(timeStr);
+    if (timeSeconds == null) continue;
+
+    // 備考列（インデックス12）- 欠場はスキップ
+    if (cols.length > 12 && cols[12].trim() == '欠場') continue;
+
+    // 日付（インデックス3）
+    final dateStr = cols[3].trim();
+    final dateParts = dateStr.split('/');
+    if (dateParts.length != 3) continue;
+    DateTime date;
+    try {
+      date = DateTime(int.parse(dateParts[0]), int.parse(dateParts[1]), int.parse(dateParts[2]));
+    } catch (_) {
+      continue;
+    }
+
+    // 風速（インデックス10）
+    double? wind;
+    if (cols.length > 10) {
+      final windStr = cols[10].trim();
+      if (windStr.isNotEmpty) {
+        wind = windStr.startsWith('+')
+            ? double.tryParse(windStr.substring(1))
+            : double.tryParse(windStr);
+      }
+    }
+
+    // レーン（インデックス7、200mのみ）
+    int? lane;
+    if (currentEvent == '200m' && cols.length > 7) {
+      lane = int.tryParse(cols[7].trim());
+    }
+
+    // 大会名（インデックス4）
+    final meetName = cols.length > 4 ? cols[4].trim() : null;
+
+    // 重複チェック
+    final key = '$currentEvent|$dateStr|$timeStr';
+    if (seen.contains(key)) continue;
+    seen.add(key);
+
+    final now = DateTime.now();
+    records.add(TimeRecord(
+      id: '${now.millisecondsSinceEpoch}_${records.length}',
+      userId: AppStorage.localUserId,
+      event: currentEvent,
+      timeSeconds: timeSeconds,
+      windSpeed: wind,
+      lane: lane,
+      meetName: (meetName != null && meetName.isNotEmpty) ? meetName : null,
+      recordedAt: date,
+      createdAt: now,
+      userDisplayName: AppStorage.displayName,
+    ));
+  }
+
+  return records;
+}

@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS public.time_records (
   time_seconds DECIMAL(7,2) NOT NULL,
   wind_speed DECIMAL(4,1),
   lane INTEGER,
+  meet_name TEXT,
   location TEXT,
   notes TEXT,
   recorded_at DATE NOT NULL DEFAULT CURRENT_DATE,

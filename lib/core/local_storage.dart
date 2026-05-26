@@ -62,6 +62,7 @@ class AppStorage {
         'time_seconds': r.timeSeconds,
         'wind_speed': r.windSpeed,
         'lane': r.lane,
+        'meet_name': r.meetName,
         'location': r.location,
         'notes': r.notes,
         'recorded_at': r.recordedAt.toIso8601String().substring(0, 10),

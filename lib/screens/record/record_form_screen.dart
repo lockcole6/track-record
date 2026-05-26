@@ -18,6 +18,7 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
   DateTime _selectedDate = DateTime.now();
   final _timeController = TextEditingController();
   final _windController = TextEditingController();
+  final _meetNameController = TextEditingController();
   final _locationController = TextEditingController();
   final _notesController = TextEditingController();
   bool _isLoading = false;
@@ -40,6 +41,7 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
   void dispose() {
     _timeController.dispose();
     _windController.dispose();
+    _meetNameController.dispose();
     _locationController.dispose();
     _notesController.dispose();
     super.dispose();
@@ -56,6 +58,7 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
           _timeController.text = _secondsToInput(record.timeSeconds);
           if (record.windSpeed != null) _windController.text = record.windSpeed.toString();
           if (record.lane != null) _lane = record.lane!;
+          if (record.meetName != null) _meetNameController.text = record.meetName!;
           if (record.location != null) _locationController.text = record.location!;
           if (record.notes != null) _notesController.text = record.notes!;
           _createdAt = record.createdAt;
@@ -143,6 +146,7 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
         timeSeconds: timeSeconds,
         windSpeed: _windController.text.isNotEmpty ? double.tryParse(_windController.text) : null,
         lane: _selectedEvent == '200m' ? _lane : null,
+        meetName: _meetNameController.text.isNotEmpty ? _meetNameController.text.trim() : null,
         location: _locationController.text.isNotEmpty ? _locationController.text.trim() : null,
         notes: _notesController.text.isNotEmpty ? _notesController.text.trim() : null,
         recordedAt: _selectedDate,
@@ -162,6 +166,7 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
         'time_seconds': timeSeconds,
         'wind_speed': _windController.text.isNotEmpty ? double.tryParse(_windController.text) : null,
         'lane': _selectedEvent == '200m' ? _lane : null,
+        'meet_name': _meetNameController.text.isNotEmpty ? _meetNameController.text.trim() : null,
         'location': _locationController.text.isNotEmpty ? _locationController.text.trim() : null,
         'notes': _notesController.text.isNotEmpty ? _notesController.text.trim() : null,
         'recorded_at': DateFormat('yyyy-MM-dd').format(_selectedDate),
@@ -330,6 +335,13 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
                         ),
                       ),
                     ],
+                    const SizedBox(height: 20),
+                    _sectionLabel('大会名（任意）'),
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      controller: _meetNameController,
+                      decoration: const InputDecoration(labelText: '例: 第31回相模原ナイタースプリント記録会'),
+                    ),
                     const SizedBox(height: 20),
                     _sectionLabel('場所（任意）'),
                     const SizedBox(height: 10),

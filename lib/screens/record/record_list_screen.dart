@@ -33,8 +33,9 @@ class _RecordListScreenState extends State<RecordListScreen> {
   }
 
   TimeRecord? get _bestRecord {
-    if (_records.isEmpty) return null;
-    return _records.reduce((a, b) => a.timeSeconds < b.timeSeconds ? a : b);
+    final valid = _records.where((r) => r.windSpeed == null || r.windSpeed! <= 2.0).toList();
+    if (valid.isEmpty) return null;
+    return valid.reduce((a, b) => a.timeSeconds < b.timeSeconds ? a : b);
   }
 
   @override
@@ -451,6 +452,8 @@ class _RecordRow extends StatelessWidget {
                                 ),
                               ],
                             ),
+                            if (record.meetName != null)
+                              Text(record.meetName!, style: const TextStyle(fontSize: 11, color: Color(0xFF666680))),
                             if (record.location != null)
                               Text(record.location!, style: const TextStyle(fontSize: 11, color: Color(0xFF666680))),
                             if (record.windSpeed != null)

@@ -1,9 +1,11 @@
+import 'dart:math';
+import 'dart:ui' as ui;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/time_record.dart';
 
-class TimeChart extends StatelessWidget {
+class TimeChart extends StatefulWidget {
   final List<TimeRecord> records;
   final bool useWindAdjusted;
 
@@ -13,150 +15,235 @@ class TimeChart extends StatelessWidget {
     this.useWindAdjusted = false,
   });
 
-  double _yValue(TimeRecord r) {
-    if (useWindAdjusted) {
-      return r.windAdjustedSeconds ?? r.timeSeconds;
-    }
-    return r.timeSeconds;
+  @override
+  State<TimeChart> createState() => _TimeChartState();
+}
+
+class _TimeChartState extends State<TimeChart> {
+  DateTime? _startDate;
+  DateTime? _endDate;
+
+  @override
+  void initState() {
+    super.initState();
+    _initDates();
   }
+
+  void _initDates() {
+    if (widget.records.isEmpty) return;
+    final sorted = [...widget.records]..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+    _startDate = sorted.first.recordedAt;
+    _endDate = sorted.last.recordedAt;
+  }
+
+  double _yValue(TimeRecord r) =>
+      widget.useWindAdjusted ? (r.windAdjustedSeconds ?? r.timeSeconds) : r.timeSeconds;
 
   @override
   Widget build(BuildContext context) {
-    if (records.isEmpty) {
+    if (widget.records.isEmpty) {
       return Container(
         height: 200,
-        decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: const Center(
-          child: Text('記録がありません', style: TextStyle(color: Color(0xFF8888AA))),
-        ),
+        decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(12)),
+        child: const Center(child: Text('記録がありません', style: TextStyle(color: Color(0xFF8888AA)))),
       );
     }
 
-    final yValues = records.map(_yValue).toList();
-    final minTime = yValues.reduce((a, b) => a < b ? a : b);
-    final maxTime = yValues.reduce((a, b) => a > b ? a : b);
+    _startDate ??= widget.records.first.recordedAt;
+    _endDate ??= widget.records.last.recordedAt;
+
+    final filtered = widget.records
+        .where((r) => !r.recordedAt.isBefore(_startDate!) && !r.recordedAt.isAfter(_endDate!))
+        .toList()
+      ..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+
+    final baseDate = _startDate!;
+    final totalDays = max(1.0, _endDate!.difference(baseDate).inDays.toDouble());
+
+    final spots = filtered.map((r) {
+      final x = r.recordedAt.difference(baseDate).inDays.toDouble();
+      return FlSpot(x, _yValue(r));
+    }).toList();
+
+    final dateRangeRow = _buildDateRangeRow(context);
+
+    if (spots.isEmpty) {
+      return Column(
+        children: [
+          dateRangeRow,
+          const SizedBox(height: 8),
+          Container(
+            height: 200,
+            decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(12)),
+            child: const Center(child: Text('この期間に記録がありません', style: TextStyle(color: Color(0xFF8888AA)))),
+          ),
+        ],
+      );
+    }
+
+    final yValues = spots.map((s) => s.y).toList();
+    final minTime = yValues.reduce(min);
+    final maxTime = yValues.reduce(max);
     final padding = (maxTime - minTime) < 0.5 ? 0.5 : (maxTime - minTime) * 0.2;
     final yMin = minTime - padding;
     final yMax = maxTime + padding;
 
-    final spots = records.asMap().entries.map((e) {
-      return FlSpot(e.key.toDouble(), _yValue(e.value));
-    }).toList();
-
-    final trendSpots = _calcTrendLine(spots, yMin, yMax);
+    final trendSpots = _calcTrendLine(spots, totalDays, yMin, yMax);
     final color = Theme.of(context).colorScheme.primary;
     final trendColor = Theme.of(context).colorScheme.secondary;
+    final interval = max(1.0, (totalDays / 4).roundToDouble());
 
-    return Container(
-      height: 200,
-      padding: const EdgeInsets.fromLTRB(8, 16, 16, 8),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: LineChart(
-        LineChartData(
-          minY: yMin,
-          maxY: yMax,
-          gridData: FlGridData(
-            show: true,
-            drawVerticalLine: false,
-            getDrawingHorizontalLine: (_) => FlLine(
-              color: Colors.white.withValues(alpha: 0.05),
-              strokeWidth: 1,
-            ),
-          ),
-          borderData: FlBorderData(show: false),
-          titlesData: FlTitlesData(
-            leftTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 48,
-                getTitlesWidget: (value, meta) => Text(
-                  _formatTime(value),
-                  style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA)),
-                ),
-              ),
-            ),
-            bottomTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 24,
-                interval: records.length > 6 ? (records.length / 4).ceilToDouble() : 1,
-                getTitlesWidget: (value, meta) {
-                  final idx = value.toInt();
-                  if (idx < 0 || idx >= records.length) return const SizedBox.shrink();
-                  return Text(
-                    DateFormat('M/d').format(records[idx].recordedAt),
-                    style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA)),
-                  );
-                },
-              ),
-            ),
-            topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-            rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          ),
-          lineBarsData: [
-            // データライン
-            LineChartBarData(
-              spots: spots,
-              isCurved: true,
-              curveSmoothness: 0.3,
-              color: color,
-              barWidth: 2.5,
-              dotData: FlDotData(
+    return Column(
+      children: [
+        dateRangeRow,
+        const SizedBox(height: 8),
+        Container(
+          height: 200,
+          padding: const EdgeInsets.fromLTRB(8, 16, 16, 8),
+          decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(12)),
+          child: LineChart(
+            LineChartData(
+              minX: 0,
+              maxX: totalDays,
+              minY: yMin,
+              maxY: yMax,
+              gridData: FlGridData(
                 show: true,
-                getDotPainter: (spot, p, barData, i) => FlDotCirclePainter(
-                  radius: 4,
+                drawVerticalLine: false,
+                getDrawingHorizontalLine: (_) => FlLine(color: Colors.white.withValues(alpha: 0.05), strokeWidth: 1),
+              ),
+              borderData: FlBorderData(show: false),
+              titlesData: FlTitlesData(
+                leftTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 48,
+                    getTitlesWidget: (value, meta) => Text(
+                      _formatTime(value),
+                      style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA)),
+                    ),
+                  ),
+                ),
+                bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 24,
+                    interval: interval,
+                    getTitlesWidget: (value, meta) {
+                      final date = baseDate.add(Duration(days: value.round()));
+                      return Text(
+                        DateFormat('M/d').format(date),
+                        style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA)),
+                      );
+                    },
+                  ),
+                ),
+                topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              ),
+              lineBarsData: [
+                LineChartBarData(
+                  spots: spots,
+                  isCurved: true,
+                  curveSmoothness: 0.3,
                   color: color,
-                  strokeWidth: 2,
-                  strokeColor: const Color(0xFF1C1C28),
+                  barWidth: 2.5,
+                  dotData: FlDotData(
+                    show: true,
+                    getDotPainter: (spot, p, barData, i) => FlDotCirclePainter(
+                      radius: 4,
+                      color: color,
+                      strokeWidth: 2,
+                      strokeColor: const Color(0xFF1C1C28),
+                    ),
+                  ),
+                  belowBarData: BarAreaData(
+                    show: true,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [color.withValues(alpha: 0.15), color.withValues(alpha: 0)],
+                    ),
+                  ),
+                ),
+                if (trendSpots.length >= 2)
+                  LineChartBarData(
+                    spots: trendSpots,
+                    isCurved: false,
+                    color: trendColor.withValues(alpha: 0.7),
+                    barWidth: 1.5,
+                    dashArray: [6, 4],
+                    dotData: FlDotData(
+                      show: true,
+                      getDotPainter: (spot, percent, barData, index) {
+                        if (index == trendSpots.length - 1) {
+                          return _TrendEndLabelPainter(
+                            label: _formatTime(spot.y),
+                            color: trendColor,
+                          );
+                        }
+                        return FlDotCirclePainter(radius: 0, color: Colors.transparent, strokeWidth: 0, strokeColor: Colors.transparent);
+                      },
+                    ),
+                    belowBarData: BarAreaData(show: false),
+                  ),
+              ],
+              lineTouchData: LineTouchData(
+                touchTooltipData: LineTouchTooltipData(
+                  getTooltipColor: (_) => const Color(0xFF2A2A3A),
+                  getTooltipItems: (touchedSpots) => touchedSpots.map((s) {
+                    if (s.barIndex == 1) return null;
+                    final date = baseDate.add(Duration(days: s.x.round()));
+                    return LineTooltipItem(
+                      '${DateFormat('M/d').format(date)}\n${_formatTime(s.y)}',
+                      const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+                    );
+                  }).toList(),
                 ),
               ),
-              belowBarData: BarAreaData(
-                show: true,
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [color.withValues(alpha: 0.15), color.withValues(alpha: 0)],
-                ),
-              ),
-            ),
-            // 近似曲線（線形回帰）
-            if (trendSpots.length >= 2)
-              LineChartBarData(
-                spots: trendSpots,
-                isCurved: false,
-                color: trendColor.withValues(alpha: 0.7),
-                barWidth: 1.5,
-                dashArray: [6, 4],
-                dotData: const FlDotData(show: false),
-                belowBarData: BarAreaData(show: false),
-              ),
-          ],
-          lineTouchData: LineTouchData(
-            touchTooltipData: LineTouchTooltipData(
-              getTooltipColor: (_) => const Color(0xFF2A2A3A),
-              getTooltipItems: (touchedSpots) => touchedSpots.map((s) {
-                // 近似曲線のツールチップは非表示
-                if (s.barIndex == 1) return null;
-                return LineTooltipItem(
-                  _formatTime(s.y),
-                  const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
-                );
-              }).toList(),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 
-  // 線形回帰で近似曲線の端点2つを返す
-  List<FlSpot> _calcTrendLine(List<FlSpot> spots, double yMin, double yMax) {
+  Widget _buildDateRangeRow(BuildContext context) {
+    return Row(
+      children: [
+        _DateChip(
+          label: DateFormat('yyyy/M/d').format(_startDate!),
+          onTap: () async {
+            final picked = await showDatePicker(
+              context: context,
+              initialDate: _startDate!,
+              firstDate: DateTime(2020),
+              lastDate: _endDate!,
+            );
+            if (picked != null) setState(() => _startDate = picked);
+          },
+        ),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 6),
+          child: Text('〜', style: TextStyle(color: Color(0xFF8888AA), fontSize: 12)),
+        ),
+        _DateChip(
+          label: DateFormat('yyyy/M/d').format(_endDate!),
+          onTap: () async {
+            final picked = await showDatePicker(
+              context: context,
+              initialDate: _endDate!,
+              firstDate: _startDate!,
+              lastDate: DateTime(2030),
+            );
+            if (picked != null) setState(() => _endDate = picked);
+          },
+        ),
+      ],
+    );
+  }
+
+  List<FlSpot> _calcTrendLine(List<FlSpot> spots, double maxX, double yMin, double yMax) {
     if (spots.length < 2) return [];
     final n = spots.length.toDouble();
     final sumX = spots.fold(0.0, (s, p) => s + p.x);
@@ -168,10 +255,8 @@ class TimeChart extends StatelessWidget {
     final m = (n * sumXY - sumX * sumY) / denom;
     final b = (sumY - m * sumX) / n;
     final x0 = spots.first.x;
-    final x1 = spots.last.x;
-    // Y値がグラフ範囲を大きく外れないようにクランプ
-    double clamp(double y) => y.clamp(yMin - 0.5, yMax + 0.5);
-    return [FlSpot(x0, clamp(m * x0 + b)), FlSpot(x1, clamp(m * x1 + b))];
+    double clamp(double y) => y.clamp(yMin - 1.0, yMax + 1.0);
+    return [FlSpot(x0, clamp(m * x0 + b)), FlSpot(maxX, clamp(m * maxX + b))];
   }
 
   String _formatTime(double seconds) {
@@ -181,5 +266,63 @@ class TimeChart extends StatelessWidget {
       return '$mins:${rem.toStringAsFixed(2).padLeft(5, '0')}';
     }
     return seconds.toStringAsFixed(2);
+  }
+}
+
+class _TrendEndLabelPainter extends FlDotPainter {
+  final String label;
+  final Color color;
+  _TrendEndLabelPainter({required this.label, required this.color});
+
+  @override
+  void draw(Canvas canvas, FlSpot spot, Offset center) {
+    canvas.drawCircle(center, 4, Paint()..color = color..style = PaintingStyle.fill);
+
+    final paragraphBuilder = ui.ParagraphBuilder(ui.ParagraphStyle(textAlign: TextAlign.center))
+      ..pushStyle(ui.TextStyle(color: color, fontSize: 11, fontWeight: ui.FontWeight.w700))
+      ..addText(label);
+    final paragraph = paragraphBuilder.build()..layout(const ui.ParagraphConstraints(width: 60));
+    canvas.drawParagraph(paragraph, center.translate(-30, -paragraph.height - 6));
+  }
+
+  @override
+  Size getSize(FlSpot spot) => const Size(60, 24);
+
+  @override
+  Color get mainColor => color;
+
+  @override
+  FlDotPainter lerp(FlDotPainter a, FlDotPainter b, double t) => b;
+
+  @override
+  List<Object?> get props => [label, color];
+}
+
+class _DateChip extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  const _DateChip({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.calendar_today_outlined, size: 11, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(width: 4),
+            Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF8888AA))),
+          ],
+        ),
+      ),
+    );
   }
 }

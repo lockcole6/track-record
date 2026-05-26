@@ -7,6 +7,7 @@ class TimeRecord {
   final double timeSeconds;
   final double? windSpeed;
   final int? lane;
+  final String? meetName;
   final String? location;
   final String? notes;
   final DateTime recordedAt;
@@ -20,6 +21,7 @@ class TimeRecord {
     required this.timeSeconds,
     this.windSpeed,
     this.lane,
+    this.meetName,
     this.location,
     this.notes,
     required this.recordedAt,
@@ -37,6 +39,7 @@ class TimeRecord {
           ? (json['wind_speed'] as num).toDouble()
           : null,
       lane: json['lane'] as int?,
+      meetName: json['meet_name'] as String?,
       location: json['location'] as String?,
       notes: json['notes'] as String?,
       recordedAt: DateTime.parse(json['recorded_at'] as String),

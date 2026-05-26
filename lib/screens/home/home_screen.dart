@@ -54,9 +54,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final events = ['100m', '200m', '400m'];
     return {
       for (final e in events)
-        e: _records.where((r) => r.event == e).isEmpty
+        e: _records.where((r) => r.event == e && (r.windSpeed == null || r.windSpeed! <= 2.0)).isEmpty
             ? null
-            : _records.where((r) => r.event == e).reduce(
+            : _records.where((r) => r.event == e && (r.windSpeed == null || r.windSpeed! <= 2.0)).reduce(
                 (a, b) => a.timeSeconds < b.timeSeconds ? a : b,
               ),
     };
@@ -198,7 +198,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        TimeChart(records: chartRecords),
+        TimeChart(key: ValueKey(_selectedEvent), records: chartRecords),
       ],
     );
   }
