@@ -18,18 +18,29 @@ class _RecordListScreenState extends State<RecordListScreen> {
   bool _isLoading = true;
   String _selectedEvent = '100m';
 
-  final Set<String> _excludedIds = {};
-  DateTimeRange? _dateRange;
+  Set<String> _excludedIds = {};
   bool _useWindAdjusted = false;
 
   List<TimeRecord> get _chartRecords {
-    var list = _records.where((r) => !_excludedIds.contains(r.id));
-    if (_dateRange != null) {
-      list = list.where((r) =>
-          !r.recordedAt.isBefore(_dateRange!.start) &&
-          !r.recordedAt.isAfter(_dateRange!.end));
-    }
-    return list.toList()..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+    return _records
+        .where((r) => !_excludedIds.contains(r.id))
+        .toList()
+      ..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+  }
+
+  void _loadChartSettings() {
+    final s = AppStorage.getChartSettings(_selectedEvent);
+    setState(() {
+      _useWindAdjusted = s['wind'] == true;
+      _excludedIds = Set<String>.from((s['excluded'] as List? ?? []));
+    });
+  }
+
+  Future<void> _saveChartSettings() async {
+    await AppStorage.patchChartSettings(_selectedEvent, {
+      'wind': _useWindAdjusted,
+      'excluded': _excludedIds.toList(),
+    });
   }
 
   TimeRecord? get _bestRecord {
@@ -41,6 +52,7 @@ class _RecordListScreenState extends State<RecordListScreen> {
   @override
   void initState() {
     super.initState();
+    _loadChartSettings();
     _loadRecords();
   }
 
@@ -73,25 +85,9 @@ class _RecordListScreenState extends State<RecordListScreen> {
   }
 
   void _onEventChanged(String event) {
-    setState(() {
-      _selectedEvent = event;
-      _excludedIds.clear();
-      _dateRange = null;
-    });
+    setState(() => _selectedEvent = event);
+    _loadChartSettings();
     _loadRecords();
-  }
-
-  Future<void> _pickDateRange() async {
-    final now = DateTime.now();
-    final first = _records.isEmpty ? now.subtract(const Duration(days: 365)) : _records.last.recordedAt;
-    final picked = await showDateRangePicker(
-      context: context,
-      firstDate: first,
-      lastDate: now,
-      initialDateRange: _dateRange,
-      builder: (ctx, child) => Theme(data: Theme.of(ctx), child: child!),
-    );
-    if (picked != null) setState(() => _dateRange = picked);
   }
 
   void _toggleExclude(String id) {
@@ -102,6 +98,7 @@ class _RecordListScreenState extends State<RecordListScreen> {
         _excludedIds.add(id);
       }
     });
+    _saveChartSettings();
   }
 
   @override
@@ -209,9 +206,6 @@ class _RecordListScreenState extends State<RecordListScreen> {
   }
 
   Widget _buildChartSection() {
-    final excluded = _excludedIds.length;
-    final total = _records.length;
-
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Column(
@@ -221,17 +215,6 @@ class _RecordListScreenState extends State<RecordListScreen> {
             children: [
               const Text('タイム推移',
                   style: TextStyle(fontSize: 13, color: Color(0xFF8888AA), fontWeight: FontWeight.w600, letterSpacing: 1)),
-              if (excluded > 0) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF5A5A6E).withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text('$excluded/$total 除外', style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA))),
-                ),
-              ],
               const Spacer(),
               Row(
                 children: [
@@ -255,70 +238,31 @@ class _RecordListScreenState extends State<RecordListScreen> {
           const SizedBox(height: 8),
           Row(
             children: [
-              _plotToggle(label: '実測', active: !_useWindAdjusted, onTap: () => setState(() => _useWindAdjusted = false)),
+              _plotToggle(label: '実測', active: !_useWindAdjusted, onTap: () {
+                setState(() => _useWindAdjusted = false);
+                _saveChartSettings();
+              }),
               const SizedBox(width: 6),
-              _plotToggle(label: '無風換算', active: _useWindAdjusted, onTap: () => setState(() => _useWindAdjusted = true)),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              GestureDetector(
-                onTap: _pickDateRange,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: _dateRange != null
-                        ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.15)
-                        : Theme.of(context).cardColor,
-                    borderRadius: BorderRadius.circular(20),
-                    border: _dateRange != null
-                        ? Border.all(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4))
-                        : null,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.date_range,
-                          size: 13,
-                          color: _dateRange != null
-                              ? Theme.of(context).colorScheme.primary
-                              : const Color(0xFF8888AA)),
-                      const SizedBox(width: 4),
-                      Text(
-                        _dateRange != null
-                            ? '${DateFormat('M/d').format(_dateRange!.start)} ～ ${DateFormat('M/d').format(_dateRange!.end)}'
-                            : '全期間',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: _dateRange != null
-                              ? Theme.of(context).colorScheme.primary
-                              : const Color(0xFF8888AA),
-                          fontWeight: _dateRange != null ? FontWeight.w600 : FontWeight.normal,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (_dateRange != null) ...[
-                const SizedBox(width: 6),
-                GestureDetector(
-                  onTap: () => setState(() => _dateRange = null),
-                  child: const Icon(Icons.close, size: 16, color: Color(0xFF8888AA)),
-                ),
-              ],
+              _plotToggle(label: '無風換算', active: _useWindAdjusted, onTap: () {
+                setState(() => _useWindAdjusted = true);
+                _saveChartSettings();
+              }),
               const Spacer(),
               if (_excludedIds.isNotEmpty)
                 GestureDetector(
-                  onTap: () => setState(() => _excludedIds.clear()),
+                  onTap: () { setState(() => _excludedIds.clear()); _saveChartSettings(); },
                   child: Text('除外をリセット',
                       style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.primary)),
                 ),
             ],
           ),
           const SizedBox(height: 10),
-          TimeChart(records: _chartRecords, useWindAdjusted: _useWindAdjusted),
+          TimeChart(
+            key: ValueKey(_selectedEvent),
+            records: _chartRecords,
+            useWindAdjusted: _useWindAdjusted,
+            eventKey: _selectedEvent,
+          ),
         ],
       ),
     );

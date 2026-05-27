@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import '../../core/local_storage.dart';
 import '../../core/supabase_client.dart';
 import '../../models/time_record.dart';
-import '../../widgets/time_chart.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -16,7 +15,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   List<TimeRecord> _records = [];
   bool _isLoading = true;
-  String _selectedEvent = '100m';
 
   @override
   void initState() {
@@ -40,8 +38,7 @@ class _HomeScreenState extends State<HomeScreen> {
           .from('time_records')
           .select()
           .eq('user_id', supabase.auth.currentUser!.id)
-          .order('recorded_at', ascending: false)
-          .limit(50);
+          .order('recorded_at', ascending: false);
       setState(() {
         _records = (data as List).map((e) => TimeRecord.fromJson(e)).toList();
       });
@@ -50,16 +47,32 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  // 風速2.0超は除外して全体自己ベストを取得
   Map<String, TimeRecord?> _bestTimes() {
-    final events = ['100m', '200m', '400m'];
+    const events = ['100m', '200m', '400m'];
     return {
       for (final e in events)
         e: _records.where((r) => r.event == e && (r.windSpeed == null || r.windSpeed! <= 2.0)).isEmpty
             ? null
-            : _records.where((r) => r.event == e && (r.windSpeed == null || r.windSpeed! <= 2.0)).reduce(
-                (a, b) => a.timeSeconds < b.timeSeconds ? a : b,
-              ),
+            : _records.where((r) => r.event == e && (r.windSpeed == null || r.windSpeed! <= 2.0))
+                .reduce((a, b) => a.timeSeconds < b.timeSeconds ? a : b),
     };
+  }
+
+  // 年毎の自己ベスト（風速2.0超を除外）
+  List<MapEntry<int, Map<String, TimeRecord?>>> _yearlyBests() {
+    final map = <int, Map<String, TimeRecord?>>{};
+    for (final r in _records) {
+      if (r.windSpeed != null && r.windSpeed! > 2.0) continue;
+      final year = r.recordedAt.year;
+      map.putIfAbsent(year, () => {'100m': null, '200m': null, '400m': null});
+      final current = map[year]![r.event];
+      if (current == null || r.timeSeconds < current.timeSeconds) {
+        map[year]![r.event] = r;
+      }
+    }
+    final sorted = map.entries.toList()..sort((a, b) => b.key.compareTo(a.key));
+    return sorted;
   }
 
   @override
@@ -107,7 +120,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     _buildBestTimesSection(bests),
                     const SizedBox(height: 24),
-                    _buildChartSection(),
+                    _buildYearlyBests(),
                     const SizedBox(height: 24),
                     _buildRecentRecords(),
                   ],
@@ -148,11 +161,19 @@ class _HomeScreenState extends State<HomeScreen> {
                     Text(event, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 6),
                     Text(
-                      best?.formattedTime ?? '--.--.--',
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, fontFamily: 'monospace'),
+                      best?.formattedTime ?? '--:--.--',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, fontFamily: 'monospace'),
                     ),
-                    if (best?.windSpeed != null)
-                      Text(best!.windLabel, style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA))),
+                    const SizedBox(height: 2),
+                    Text(
+                      best?.windSpeed != null ? best!.windLabel : '-',
+                      style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA)),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      best != null ? DateFormat('yyyy/M/d').format(best.recordedAt) : '-',
+                      style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA)),
+                    ),
                   ],
                 ),
               ),
@@ -163,42 +184,80 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildChartSection() {
-    final chartRecords = _records.where((r) => r.event == _selectedEvent).toList()
-      ..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+  Widget _buildYearlyBests() {
+    final yearly = _yearlyBests();
+    if (yearly.isEmpty) return const SizedBox.shrink();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            const Text('タイム推移', style: TextStyle(fontSize: 13, color: Color(0xFF8888AA), fontWeight: FontWeight.w600, letterSpacing: 1)),
-            const Spacer(),
-            ...['100m', '200m', '400m'].map((e) => GestureDetector(
-              onTap: () => setState(() => _selectedEvent = e),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                margin: const EdgeInsets.only(left: 6),
-                decoration: BoxDecoration(
-                  color: _selectedEvent == e
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).cardColor,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  e,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: _selectedEvent == e ? Colors.black : const Color(0xFF8888AA),
-                  ),
+        const Text('年別自己ベスト', style: TextStyle(fontSize: 13, color: Color(0xFF8888AA), fontWeight: FontWeight.w600, letterSpacing: 1)),
+        const SizedBox(height: 12),
+        Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            children: [
+              // ヘッダー
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 44),
+                    ...['100m', '200m', '400m'].map((e) => Expanded(
+                      child: Text(e, textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary)),
+                    )),
+                  ],
                 ),
               ),
-            )),
-          ],
+              const Divider(height: 1),
+              ...yearly.asMap().entries.map((entry) {
+                final year = entry.value.key;
+                final bests = entry.value.value;
+                final isLast = entry.key == yearly.length - 1;
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 44,
+                            child: Text('$year', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                          ),
+                          ...['100m', '200m', '400m'].map((e) {
+                            final r = bests[e];
+                            final wind = (e != '400m' && r?.windSpeed != null)
+                                ? '(${r!.windSpeed! >= 0 ? '+' : ''}${r.windSpeed!.toStringAsFixed(1)})'
+                                : null;
+                            return Expanded(
+                              child: Column(
+                                children: [
+                                  Text(
+                                    r?.formattedTime ?? '-',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, fontFamily: 'monospace'),
+                                  ),
+                                  if (wind != null)
+                                    Text(wind, textAlign: TextAlign.center,
+                                        style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA))),
+                                ],
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+                    if (!isLast) const Divider(height: 1, indent: 16),
+                  ],
+                );
+              }),
+            ],
+          ),
         ),
-        const SizedBox(height: 12),
-        TimeChart(key: ValueKey(_selectedEvent), records: chartRecords),
       ],
     );
   }
@@ -223,7 +282,8 @@ class _HomeScreenState extends State<HomeScreen> {
           const Center(
             child: Padding(
               padding: EdgeInsets.all(32),
-              child: Text('まだ記録がありません\n右下のボタンから追加してください', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF8888AA))),
+              child: Text('まだ記録がありません\n右下のボタンから追加してください',
+                  textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF8888AA))),
             ),
           )
         else
@@ -261,9 +321,11 @@ class _RecordTile extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(DateFormat('M/d').format(record.recordedAt), style: const TextStyle(color: Color(0xFF8888AA), fontSize: 12)),
+            child: Text(DateFormat('M/d').format(record.recordedAt),
+                style: const TextStyle(color: Color(0xFF8888AA), fontSize: 12)),
           ),
-          Text(record.formattedTime, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, fontFamily: 'monospace')),
+          Text(record.formattedTime,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, fontFamily: 'monospace')),
           if (record.windSpeed != null) ...[
             const SizedBox(width: 8),
             Text(record.windLabel, style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA))),

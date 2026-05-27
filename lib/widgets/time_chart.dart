@@ -3,16 +3,19 @@ import 'dart:ui' as ui;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../core/local_storage.dart';
 import '../models/time_record.dart';
 
 class TimeChart extends StatefulWidget {
   final List<TimeRecord> records;
   final bool useWindAdjusted;
+  final String? eventKey;
 
   const TimeChart({
     super.key,
     required this.records,
     this.useWindAdjusted = false,
+    this.eventKey,
   });
 
   @override
@@ -31,9 +34,41 @@ class _TimeChartState extends State<TimeChart> {
 
   void _initDates() {
     if (widget.records.isEmpty) return;
+    // 保存済み設定を復元
+    if (widget.eventKey != null) {
+      final saved = AppStorage.getChartSettings(widget.eventKey!);
+      final start = saved['startDate'] as String?;
+      final end = saved['endDate'] as String?;
+      if (start != null && end != null) {
+        _startDate = DateTime.parse(start);
+        _endDate = DateTime.parse(end);
+        return;
+      }
+    }
     final sorted = [...widget.records]..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
     _startDate = sorted.first.recordedAt;
     _endDate = sorted.last.recordedAt;
+  }
+
+  @override
+  void didUpdateWidget(TimeChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.records.isEmpty || _startDate == null || _endDate == null) return;
+    final sorted = [...widget.records]..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+    final first = sorted.first.recordedAt;
+    final last = sorted.last.recordedAt;
+    var changed = false;
+    if (first.isBefore(_startDate!)) { _startDate = first; changed = true; }
+    if (last.isAfter(_endDate!)) { _endDate = last; changed = true; }
+    if (changed) { setState(() {}); _saveDates(); }
+  }
+
+  void _saveDates() {
+    if (widget.eventKey == null) return;
+    AppStorage.patchChartSettings(widget.eventKey!, {
+      'startDate': _startDate!.toIso8601String().substring(0, 10),
+      'endDate': _endDate!.toIso8601String().substring(0, 10),
+    });
   }
 
   double _yValue(TimeRecord r) =>
@@ -224,7 +259,7 @@ class _TimeChartState extends State<TimeChart> {
               firstDate: DateTime(2020),
               lastDate: _endDate!,
             );
-            if (picked != null) setState(() => _startDate = picked);
+            if (picked != null) { setState(() => _startDate = picked); _saveDates(); }
           },
         ),
         const Padding(
@@ -240,7 +275,7 @@ class _TimeChartState extends State<TimeChart> {
               firstDate: _startDate!,
               lastDate: DateTime(2030),
             );
-            if (picked != null) setState(() => _endDate = picked);
+            if (picked != null) { setState(() => _endDate = picked); _saveDates(); }
           },
         ),
       ],

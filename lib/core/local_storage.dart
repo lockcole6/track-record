@@ -55,6 +55,19 @@ class AppStorage {
     await _records.delete(id);
   }
 
+  // 種目別グラフ設定（期間・無風換算・除外ID）
+  static Map<String, dynamic> getChartSettings(String event) {
+    final json = _settings.get('chart_$event');
+    if (json == null) return {};
+    try { return jsonDecode(json) as Map<String, dynamic>; } catch (_) { return {}; }
+  }
+
+  static Future<void> patchChartSettings(String event, Map<String, dynamic> patch) async {
+    final current = getChartSettings(event);
+    current.addAll(patch);
+    await _settings.put('chart_$event', jsonEncode(current));
+  }
+
   static Map<String, dynamic> _toMap(TimeRecord r) => {
         'id': r.id,
         'user_id': r.userId,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/local_storage.dart';
 import '../../core/supabase_client.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -72,7 +73,17 @@ class _AuthScreenState extends State<AuthScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 48),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () async {
+                    await AppStorage.clearMode();
+                    if (context.mounted) context.go('/welcome');
+                  },
+                  icon: const Icon(Icons.arrow_back, size: 16),
+                  label: const Text('最初の画面に戻る'),
+                  style: TextButton.styleFrom(foregroundColor: const Color(0xFF8888AA)),
+                ),
+                const SizedBox(height: 24),
                 Row(
                   children: [
                     Container(
