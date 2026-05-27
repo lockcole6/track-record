@@ -54,12 +54,15 @@ class _TimeChartState extends State<TimeChart> {
   void didUpdateWidget(TimeChart oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.records.isEmpty || _startDate == null || _endDate == null) return;
-    final sorted = [...widget.records]..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
-    final first = sorted.first.recordedAt;
-    final last = sorted.last.recordedAt;
+    // 新規に追加されたレコードのみを対象にする（除外操作では日付範囲を変えない）
+    final oldIds = oldWidget.records.map((r) => r.id).toSet();
+    final added = widget.records.where((r) => !oldIds.contains(r.id)).toList();
+    if (added.isEmpty) return;
     var changed = false;
-    if (first.isBefore(_startDate!)) { _startDate = first; changed = true; }
-    if (last.isAfter(_endDate!)) { _endDate = last; changed = true; }
+    for (final r in added) {
+      if (r.recordedAt.isBefore(_startDate!)) { _startDate = r.recordedAt; changed = true; }
+      if (r.recordedAt.isAfter(_endDate!)) { _endDate = r.recordedAt; changed = true; }
+    }
     if (changed) { setState(() {}); _saveDates(); }
   }
 
