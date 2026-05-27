@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../../core/local_storage.dart';
 import '../../core/supabase_client.dart';
@@ -340,11 +341,10 @@ class _RecordListScreenState extends State<RecordListScreen> {
               style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.secondary, fontWeight: FontWeight.w600)),
           const Spacer(),
           Text(best.formattedTime,
-              style: TextStyle(
+              style: GoogleFonts.robotoMono(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
-                  color: Theme.of(context).colorScheme.secondary,
-                  fontFamily: 'monospace')),
+                  color: Theme.of(context).colorScheme.secondary)),
         ],
       ),
     );
@@ -461,10 +461,9 @@ class _RecordRow extends StatelessWidget {
                                   const Text('無風換算: ', style: TextStyle(fontSize: 11, color: Color(0xFF8888AA))),
                                   Text(
                                     record.formattedWindAdjusted,
-                                    style: TextStyle(
+                                    style: GoogleFonts.robotoMono(
                                       fontSize: 11,
                                       color: record.windAdjustedSeconds != null ? accent : const Color(0xFF5A5A6E),
-                                      fontFamily: 'monospace',
                                     ),
                                   ),
                                 ],
@@ -476,7 +475,7 @@ class _RecordRow extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(record.formattedTime,
-                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, fontFamily: 'monospace')),
+                              style: GoogleFonts.robotoMono(fontSize: 20, fontWeight: FontWeight.w800)),
                           if (record.windSpeed != null)
                             Text(record.windLabel, style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA))),
                         ],

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../../core/local_storage.dart';
 import '../../core/supabase_client.dart';
@@ -155,7 +156,7 @@ class _ImportScreenState extends State<ImportScreen> {
                   borderSide: BorderSide.none,
                 ),
               ),
-              style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+              style: GoogleFonts.robotoMono(fontSize: 12),
             ),
             const SizedBox(height: 12),
             SizedBox(
@@ -260,7 +261,7 @@ class _PreviewRow extends StatelessWidget {
             ),
           ),
           Text(record.formattedTime,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, fontFamily: 'monospace')),
+              style: GoogleFonts.robotoMono(fontSize: 16, fontWeight: FontWeight.w800)),
           if (record.windSpeed != null) ...[
             const SizedBox(width: 6),
             Text(record.windLabel, style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA))),
