@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../../core/local_storage.dart';
 import '../../core/supabase_client.dart';
@@ -273,7 +272,7 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
                         suffixText: '秒',
                       ),
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      style: GoogleFonts.robotoMono(fontSize: 24, fontWeight: FontWeight.w800),
+                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, fontFamily: 'monospace'),
                       validator: (v) {
                         if (v == null || v.isEmpty) return 'タイムを入力してください';
                         if (_parseTime(v) == null) return '形式が正しくありません';

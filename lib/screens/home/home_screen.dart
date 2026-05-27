@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../../core/local_storage.dart';
 import '../../core/supabase_client.dart';
@@ -211,7 +210,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 6),
                     Text(
                       best?.formattedTime ?? '--:--.--',
-                      style: GoogleFonts.robotoMono(fontSize: 18, fontWeight: FontWeight.w800),
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, fontFamily: 'monospace'),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -288,7 +287,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   Text(
                                     r?.formattedTime ?? '-',
                                     textAlign: TextAlign.center,
-                                    style: GoogleFonts.robotoMono(fontSize: 13, fontWeight: FontWeight.w800),
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, fontFamily: 'monospace'),
                                   ),
                                   if (wind != null)
                                     Text(wind, textAlign: TextAlign.center,
@@ -382,7 +381,7 @@ class _RecordTile extends StatelessWidget {
                 style: const TextStyle(color: Color(0xFF8888AA), fontSize: 12)),
           ),
           Text(record.formattedTime,
-              style: GoogleFonts.robotoMono(fontSize: 22, fontWeight: FontWeight.w800)),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, fontFamily: 'monospace')),
           if (record.windSpeed != null) ...[
             const SizedBox(width: 8),
             Text(record.windLabel, style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA))),
