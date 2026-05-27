@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/local_storage.dart';
 import '../../core/supabase_client.dart';
+import '../../core/sync_service.dart';
 import '../../models/time_record.dart';
 
 class RecordFormScreen extends StatefulWidget {
@@ -158,26 +160,40 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
       return;
     }
 
+    final user = supabase.auth.currentUser;
+    if (user == null) { if (mounted) context.go('/auth'); return; }
+
+    final now = DateTime.now();
+    final record = TimeRecord(
+      id: _isEditing ? widget.recordId! : now.millisecondsSinceEpoch.toString(),
+      userId: user.id,
+      event: _selectedEvent,
+      timeSeconds: timeSeconds,
+      windSpeed: _windController.text.isNotEmpty ? double.tryParse(_windController.text) : null,
+      lane: _selectedEvent == '200m' ? _lane : null,
+      meetName: _meetNameController.text.isNotEmpty ? _meetNameController.text.trim() : null,
+      location: _locationController.text.isNotEmpty ? _locationController.text.trim() : null,
+      notes: _notesController.text.isNotEmpty ? _notesController.text.trim() : null,
+      recordedAt: _selectedDate,
+      createdAt: _createdAt ?? now,
+      userDisplayName: AppStorage.displayName,
+    );
+
     setState(() => _isLoading = true);
     try {
-      final data = {
-        'user_id': supabase.auth.currentUser!.id,
-        'event': _selectedEvent,
-        'time_seconds': timeSeconds,
-        'wind_speed': _windController.text.isNotEmpty ? double.tryParse(_windController.text) : null,
-        'lane': _selectedEvent == '200m' ? _lane : null,
-        'meet_name': _meetNameController.text.isNotEmpty ? _meetNameController.text.trim() : null,
-        'location': _locationController.text.isNotEmpty ? _locationController.text.trim() : null,
-        'notes': _notesController.text.isNotEmpty ? _notesController.text.trim() : null,
-        'recorded_at': DateFormat('yyyy-MM-dd').format(_selectedDate),
-      };
-
       if (_isEditing) {
-        await supabase.from('time_records').update(data).eq('id', widget.recordId!);
+        await supabase.from('time_records').update(SyncService.toSupabaseMap(record, user.id))
+            .eq('id', record.id);
+        await AppStorage.addCachedRecord(record);
       } else {
-        await supabase.from('time_records').insert(data);
+        // まずキャッシュと pending に保存（オフラインでも即反映）
+        await AppStorage.addCachedRecord(record);
+        await AppStorage.addPendingRecord(record);
+        // オンラインなら即 sync
+        try {
+          await SyncService.syncPending(user.id);
+        } catch (_) {}
       }
-
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
@@ -397,6 +413,8 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
         await AppStorage.deleteRecord(widget.recordId!);
       } else {
         await supabase.from('time_records').delete().eq('id', widget.recordId!);
+        await AppStorage.removeCachedRecord(widget.recordId!);
+        await AppStorage.removePendingRecord(widget.recordId!);
       }
       if (mounted) Navigator.of(context).pop(true);
     }

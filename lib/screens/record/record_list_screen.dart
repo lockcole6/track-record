@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/local_storage.dart';
 import '../../core/supabase_client.dart';
+import '../../core/sync_service.dart';
 import '../../models/time_record.dart';
 import '../../widgets/time_chart.dart';
 
@@ -16,6 +17,8 @@ class RecordListScreen extends StatefulWidget {
 class _RecordListScreenState extends State<RecordListScreen> {
   List<TimeRecord> _records = [];
   bool _isLoading = true;
+  bool _isSyncing = false;
+  int _pendingCount = 0;
   String _selectedEvent = '100m';
 
   Set<String> _excludedIds = {};
@@ -63,24 +66,45 @@ class _RecordListScreenState extends State<RecordListScreen> {
           .where((r) => r.event == _selectedEvent)
           .toList()
         ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
-      setState(() {
-        _records = all;
-        _isLoading = false;
-      });
+      setState(() { _records = all; _isLoading = false; });
       return;
     }
+    final user = supabase.auth.currentUser;
+    if (user == null) {
+      if (mounted) context.go('/auth');
+      return;
+    }
+
+    // キャッシュを即表示
+    final cached = AppStorage.getCachedSupabaseRecords()
+        .where((r) => r.event == _selectedEvent)
+        .toList()
+      ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+    if (mounted) setState(() { _records = cached; _isLoading = false; _isSyncing = true; });
+
     try {
-      final data = await supabase
-          .from('time_records')
-          .select()
-          .eq('user_id', supabase.auth.currentUser!.id)
-          .eq('event', _selectedEvent)
-          .order('recorded_at', ascending: false);
-      setState(() {
-        _records = (data as List).map((e) => TimeRecord.fromJson(e)).toList();
-      });
+      await SyncService.syncPending(user.id);
+      final remaining = AppStorage.getPendingRecords().length;
+      if (mounted) setState(() => _pendingCount = remaining);
+
+      final fresh = await SyncService.fetchAndCache(user.id, event: _selectedEvent);
+      fresh.sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+      if (mounted) setState(() => _records = fresh);
+    } catch (_) {
+      final remaining = AppStorage.getPendingRecords().length;
+      if (mounted) {
+        setState(() => _pendingCount = remaining);
+        if (cached.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('データの取得に失敗しました。電波の良いところで再度お試しください。'),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+        }
+      }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) setState(() => _isSyncing = false);
     }
   }
 
@@ -109,6 +133,11 @@ class _RecordListScreenState extends State<RecordListScreen> {
       appBar: AppBar(
         title: const Text('記録一覧'),
         actions: [
+          if (_isSyncing)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8),
+              child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+            ),
           IconButton(
             icon: const Icon(Icons.add),
             onPressed: () => context.push('/record/new').then((_) => _loadRecords()),
@@ -130,6 +159,8 @@ class _RecordListScreenState extends State<RecordListScreen> {
                           )
                         : CustomScrollView(
                             slivers: [
+                              if (_pendingCount > 0)
+                                SliverToBoxAdapter(child: _buildPendingBanner()),
                               SliverToBoxAdapter(child: _buildChartSection()),
                               if (best != null)
                                 SliverToBoxAdapter(child: _buildBestBanner(best)),
@@ -201,6 +232,30 @@ class _RecordListScreenState extends State<RecordListScreen> {
             ),
           );
         }).toList(),
+      ),
+    );
+  }
+
+  Widget _buildPendingBanner() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.orange.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.orange.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_upload_outlined, size: 16, color: Colors.orange),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '同期待ち: $_pendingCount件。電波の良い場所で自動的に送信されます。',
+              style: const TextStyle(fontSize: 12, color: Colors.orange),
+            ),
+          ),
+        ],
       ),
     );
   }
