@@ -85,6 +85,7 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
           _windController.text = (data['wind_speed'] as double).toString();
         }
         if (data['lane'] != null) _lane = data['lane'] as int;
+        if (data['meet_name'] != null) _meetNameController.text = data['meet_name'] as String;
         _locationController.text = data['location'] as String? ?? '';
         _notesController.text = data['notes'] as String? ?? '';
       });
@@ -183,7 +184,8 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
     try {
       if (_isEditing) {
         await supabase.from('time_records').update(SyncService.toSupabaseMap(record, user.id))
-            .eq('id', record.id);
+            .eq('id', record.id)
+            .eq('user_id', user.id);
         await AppStorage.addCachedRecord(record);
       } else {
         // まずキャッシュと pending に保存（オフラインでも即反映）
@@ -412,7 +414,11 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
       if (AppStorage.isLocalMode) {
         await AppStorage.deleteRecord(widget.recordId!);
       } else {
-        await supabase.from('time_records').delete().eq('id', widget.recordId!);
+        final deleteUser = supabase.auth.currentUser;
+        if (deleteUser == null) { if (mounted) context.go('/auth'); return; }
+        await supabase.from('time_records').delete()
+            .eq('id', widget.recordId!)
+            .eq('user_id', deleteUser.id);
         await AppStorage.removeCachedRecord(widget.recordId!);
         await AppStorage.removePendingRecord(widget.recordId!);
       }
