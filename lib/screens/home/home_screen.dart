@@ -27,7 +27,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadRecords() async {
-    setState(() { _isLoading = true; _hasError = false; });
+    setState(() { _hasError = false; });
     if (AppStorage.isLocalMode) {
       final all = AppStorage.getRecords()
         ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
@@ -40,10 +40,10 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
 
-    // キャッシュを即表示
+    // キャッシュを即表示（初回のみスピナー）
     final cached = AppStorage.getCachedSupabaseRecords()
       ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
-    if (mounted) setState(() { _records = cached; _isLoading = false; _isSyncing = true; });
+    if (mounted) setState(() { _records = cached; _isLoading = cached.isEmpty; _isSyncing = true; });
 
     // バックグラウンドで同期
     try {

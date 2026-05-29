@@ -60,7 +60,6 @@ class _RecordListScreenState extends State<RecordListScreen> {
   }
 
   Future<void> _loadRecords() async {
-    setState(() => _isLoading = true);
     if (AppStorage.isLocalMode) {
       final all = AppStorage.getRecords()
           .where((r) => r.event == _selectedEvent)
@@ -75,12 +74,12 @@ class _RecordListScreenState extends State<RecordListScreen> {
       return;
     }
 
-    // キャッシュを即表示
+    // キャッシュを即表示（初回のみスピナー）
     final cached = AppStorage.getCachedSupabaseRecords()
         .where((r) => r.event == _selectedEvent)
         .toList()
       ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
-    if (mounted) setState(() { _records = cached; _isLoading = false; _isSyncing = true; });
+    if (mounted) setState(() { _records = cached; _isLoading = cached.isEmpty; _isSyncing = true; });
 
     try {
       await SyncService.syncPending(user.id);
