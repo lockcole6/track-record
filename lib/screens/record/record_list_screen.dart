@@ -64,7 +64,10 @@ class _RecordListScreenState extends State<RecordListScreen> {
       final all = AppStorage.getRecords()
           .where((r) => r.event == _selectedEvent)
           .toList()
-        ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+        ..sort((a, b) {
+        final d = b.recordedAt.compareTo(a.recordedAt);
+        return d != 0 ? d : b.createdAt.compareTo(a.createdAt);
+      });
       setState(() { _records = all; _isLoading = false; });
       return;
     }
@@ -78,7 +81,10 @@ class _RecordListScreenState extends State<RecordListScreen> {
     final cached = AppStorage.getCachedSupabaseRecords()
         .where((r) => r.event == _selectedEvent)
         .toList()
-      ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+      ..sort((a, b) {
+        final d = b.recordedAt.compareTo(a.recordedAt);
+        return d != 0 ? d : b.createdAt.compareTo(a.createdAt);
+      });
     if (mounted) setState(() { _records = cached; _isLoading = cached.isEmpty; _isSyncing = true; });
 
     try {

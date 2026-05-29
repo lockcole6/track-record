@@ -30,7 +30,10 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() { _hasError = false; });
     if (AppStorage.isLocalMode) {
       final all = AppStorage.getRecords()
-        ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+        ..sort((a, b) {
+        final d = b.recordedAt.compareTo(a.recordedAt);
+        return d != 0 ? d : b.createdAt.compareTo(a.createdAt);
+      });
       setState(() { _records = all; _isLoading = false; });
       return;
     }
@@ -42,7 +45,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
     // キャッシュを即表示（初回のみスピナー）
     final cached = AppStorage.getCachedSupabaseRecords()
-      ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+      ..sort((a, b) {
+        final d = b.recordedAt.compareTo(a.recordedAt);
+        return d != 0 ? d : b.createdAt.compareTo(a.createdAt);
+      });
     if (mounted) setState(() { _records = cached; _isLoading = cached.isEmpty; _isSyncing = true; });
 
     // バックグラウンドで同期
