@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/local_storage.dart';
 
 class WelcomeScreen extends StatefulWidget {
@@ -12,39 +10,18 @@ class WelcomeScreen extends StatefulWidget {
 }
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
-  bool _isLoading = false;
-
   Future<void> _goLocal() async {
     await AppStorage.setMode('local');
     if (mounted) context.go('/home');
   }
 
   Future<void> _goSupabase() async {
-    setState(() => _isLoading = true);
-    try {
-      await dotenv.load();
-      await Supabase.initialize(
-        url: dotenv.env['SUPABASE_URL']!,
-        anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
-      );
-      await AppStorage.setMode('supabase');
-      if (mounted) context.go('/auth');
-    } catch (_) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Supabaseの設定が必要です (.envを確認してください)')),
-        );
-      }
-    }
+    await AppStorage.setMode('supabase');
+    if (mounted) context.go('/auth');
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-
     return Scaffold(
       body: SafeArea(
         child: Padding(
