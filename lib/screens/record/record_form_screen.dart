@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/local_storage.dart';
 import '../../core/supabase_client.dart';
@@ -167,10 +168,12 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
       return;
     }
 
+    final user = supabase.auth.currentUser;
+    if (user == null) { if (mounted) context.go('/auth'); return; }
     setState(() => _isLoading = true);
     try {
       final data = {
-        'user_id': supabase.auth.currentUser!.id,
+        'user_id': user.id,
         'event': _selectedEvent,
         'time_seconds': timeSeconds,
         'wind_speed': _windController.text.isNotEmpty ? double.tryParse(_windController.text) : null,

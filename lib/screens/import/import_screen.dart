@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/local_storage.dart';
 import '../../core/supabase_client.dart';
@@ -34,11 +35,12 @@ class _ImportScreenState extends State<ImportScreen> {
           '${r.event}|${DateFormat('yyyy-MM-dd').format(r.recordedAt)}|${r.timeSeconds.toStringAsFixed(2)}'
         ).toSet();
       } else {
-        final userId = supabase.auth.currentUser!.id;
+        final user = supabase.auth.currentUser;
+        if (user == null) { if (mounted) context.go('/auth'); return; }
         final data = await supabase
             .from('time_records')
             .select('event, recorded_at, time_seconds')
-            .eq('user_id', userId);
+            .eq('user_id', user.id);
         existingKeys = (data as List).map((r) =>
           '${r['event']}|${r['recorded_at']}|${(r['time_seconds'] as num).toDouble().toStringAsFixed(2)}'
         ).toSet();
@@ -71,9 +73,10 @@ class _ImportScreenState extends State<ImportScreen> {
           await AppStorage.saveRecord(r);
         }
       } else {
-        final userId = supabase.auth.currentUser!.id;
+        final user = supabase.auth.currentUser;
+        if (user == null) { if (mounted) context.go('/auth'); return; }
         final data = _parsed!.map((r) => {
-          'user_id': userId,
+          'user_id': user.id,
           'event': r.event,
           'time_seconds': r.timeSeconds,
           'wind_speed': r.windSpeed,
