@@ -75,7 +75,7 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
           .select()
           .eq('id', widget.recordId!)
           .single();
-      setState(() {
+      if (mounted) setState(() {
         _selectedEvent = data['event'] as String;
         _selectedDate = DateTime.parse(data['recorded_at'] as String);
         _timeController.text = _secondsToInput(data['time_seconds'] as double);
@@ -83,9 +83,18 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
           _windController.text = (data['wind_speed'] as double).toString();
         }
         if (data['lane'] != null) _lane = data['lane'] as int;
+        if (data['meet_name'] != null) _meetNameController.text = data['meet_name'] as String;
         _locationController.text = data['location'] as String? ?? '';
         _notesController.text = data['notes'] as String? ?? '';
+        if (data['created_at'] != null) _createdAt = DateTime.parse(data['created_at'] as String);
       });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('記録の読み込みに失敗しました: $e'), backgroundColor: Colors.redAccent),
+        );
+        Navigator.of(context).pop();
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

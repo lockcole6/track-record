@@ -69,16 +69,25 @@ class _RecordListScreenState extends State<RecordListScreen> {
       });
       return;
     }
+    final user = supabase.auth.currentUser;
+    if (user == null) { if (mounted) context.go('/auth'); return; }
     try {
       final data = await supabase
           .from('time_records')
           .select()
-          .eq('user_id', supabase.auth.currentUser!.id)
+          .eq('user_id', user.id)
           .eq('event', _selectedEvent)
           .order('recorded_at', ascending: false);
-      setState(() {
+      if (mounted) setState(() {
         _records = (data as List).map((e) => TimeRecord.fromJson(e)).toList();
       });
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('データの取得に失敗しました。電波の良いところで再度お試しください。'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

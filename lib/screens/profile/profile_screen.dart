@@ -36,8 +36,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       });
       return;
     }
+    final user = supabase.auth.currentUser;
+    if (user == null) { if (mounted) context.go('/auth'); return; }
     try {
-      final userId = supabase.auth.currentUser!.id;
+      final userId = user.id;
       final profileData = await supabase.from('profiles').select().eq('id', userId).maybeSingle();
       final countData = await supabase.from('time_records').select().eq('user_id', userId);
       final records = countData as List;
@@ -206,7 +208,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         await AppStorage.deleteRecord(r.id);
       }
     } else {
-      await supabase.from('time_records').delete().eq('user_id', supabase.auth.currentUser!.id);
+      final deleteUser = supabase.auth.currentUser;
+      if (deleteUser == null) { if (context.mounted) context.go('/auth'); return; }
+      await supabase.from('time_records').delete().eq('user_id', deleteUser.id);
     }
 
     if (context.mounted) {
