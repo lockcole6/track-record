@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/local_storage.dart';
 import '../../core/supabase_client.dart';
-import '../../core/sync_service.dart';
 import '../../models/time_record.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -16,9 +15,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   List<TimeRecord> _records = [];
   bool _isLoading = true;
-  bool _hasError = false;
-  bool _isSyncing = false;
-  int _pendingCount = 0;
 
   @override
   void initState() {
@@ -27,47 +23,27 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadRecords() async {
-    setState(() { _hasError = false; });
+    setState(() => _isLoading = true);
     if (AppStorage.isLocalMode) {
       final all = AppStorage.getRecords()
-        ..sort((a, b) {
-        final d = b.recordedAt.compareTo(a.recordedAt);
-        return d != 0 ? d : b.createdAt.compareTo(a.createdAt);
+        ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+      setState(() {
+        _records = all;
+        _isLoading = false;
       });
-      setState(() { _records = all; _isLoading = false; });
       return;
     }
-    final user = supabase.auth.currentUser;
-    if (user == null) {
-      if (mounted) context.go('/auth');
-      return;
-    }
-
-    // キャッシュを即表示（初回のみスピナー）
-    final cached = AppStorage.getCachedSupabaseRecords()
-      ..sort((a, b) {
-        final d = b.recordedAt.compareTo(a.recordedAt);
-        return d != 0 ? d : b.createdAt.compareTo(a.createdAt);
-      });
-    if (mounted) setState(() { _records = cached; _isLoading = cached.isEmpty; _isSyncing = true; });
-
-    // バックグラウンドで同期
     try {
-      await SyncService.syncPending(user.id);
-      final remaining = AppStorage.getPendingRecords().length;
-      if (mounted) setState(() => _pendingCount = remaining);
-
-      final fresh = await SyncService.fetchAndCache(user.id);
-      fresh.sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
-      if (mounted) setState(() => _records = fresh);
-    } catch (_) {
-      final remaining = AppStorage.getPendingRecords().length;
-      if (mounted) {
-        setState(() => _pendingCount = remaining);
-        if (cached.isEmpty) setState(() => _hasError = true);
-      }
+      final data = await supabase
+          .from('time_records')
+          .select()
+          .eq('user_id', supabase.auth.currentUser!.id)
+          .order('recorded_at', ascending: false);
+      setState(() {
+        _records = (data as List).map((e) => TimeRecord.fromJson(e)).toList();
+      });
     } finally {
-      if (mounted) setState(() => _isSyncing = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -119,11 +95,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
-          if (_isSyncing)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 8),
-              child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-            ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: CircleAvatar(
@@ -147,7 +118,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (_pendingCount > 0) _buildPendingBanner(),
                     _buildBestTimesSection(bests),
                     const SizedBox(height: 24),
                     _buildYearlyBests(),
@@ -163,30 +133,6 @@ class _HomeScreenState extends State<HomeScreen> {
         foregroundColor: Colors.black,
         icon: const Icon(Icons.add),
         label: const Text('記録を追加', style: TextStyle(fontWeight: FontWeight.w700)),
-      ),
-    );
-  }
-
-  Widget _buildPendingBanner() {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.orange.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.orange.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.cloud_upload_outlined, size: 16, color: Colors.orange),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '同期待ち: $_pendingCount件。電波の良い場所で自動的に送信されます。',
-              style: const TextStyle(fontSize: 12, color: Colors.orange),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -337,14 +283,6 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Padding(
               padding: EdgeInsets.all(32),
               child: Text('まだ記録がありません\n右下のボタンから追加してください',
-                  textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF8888AA))),
-            ),
-          )
-        else if (_hasError && _records.isEmpty)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(32),
-              child: Text('データの取得に失敗しました\n下に引いて再読み込み',
                   textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF8888AA))),
             ),
           )

@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/local_storage.dart';
 import '../../core/supabase_client.dart';
-import '../../core/sync_service.dart';
 import '../../models/time_record.dart';
 
 class ImportScreen extends StatefulWidget {
@@ -36,21 +34,14 @@ class _ImportScreenState extends State<ImportScreen> {
           '${r.event}|${DateFormat('yyyy-MM-dd').format(r.recordedAt)}|${r.timeSeconds.toStringAsFixed(2)}'
         ).toSet();
       } else {
-        final user = supabase.auth.currentUser;
-        if (user == null) { if (mounted) context.go('/auth'); return; }
-        // キャッシュから先に重複チェック（オフライン時もデグレードなし）
-        existingKeys = AppStorage.getCachedSupabaseRecords().map((r) =>
-          '${r.event}|${DateFormat('yyyy-MM-dd').format(r.recordedAt)}|${r.timeSeconds.toStringAsFixed(2)}'
+        final userId = supabase.auth.currentUser!.id;
+        final data = await supabase
+            .from('time_records')
+            .select('event, recorded_at, time_seconds')
+            .eq('user_id', userId);
+        existingKeys = (data as List).map((r) =>
+          '${r['event']}|${r['recorded_at']}|${(r['time_seconds'] as num).toDouble().toStringAsFixed(2)}'
         ).toSet();
-        try {
-          final data = await supabase
-              .from('time_records')
-              .select('event, recorded_at, time_seconds')
-              .eq('user_id', user.id);
-          existingKeys = (data as List).map((r) =>
-            '${r['event']}|${r['recorded_at']}|${(r['time_seconds'] as num).toDouble().toStringAsFixed(2)}'
-          ).toSet();
-        } catch (_) {}
       }
 
       final allParsed = _parseJaaf(_controller.text);
@@ -80,17 +71,18 @@ class _ImportScreenState extends State<ImportScreen> {
           await AppStorage.saveRecord(r);
         }
       } else {
-        final user = supabase.auth.currentUser;
-        if (user == null) { if (mounted) context.go('/auth'); return; }
-        // キャッシュと pending に追加
-        for (final r in _parsed!) {
-          await AppStorage.addCachedRecord(r);
-          await AppStorage.addPendingRecord(r);
-        }
-        // オンラインなら即 sync
-        try {
-          await SyncService.syncPending(user.id);
-        } catch (_) {}
+        final userId = supabase.auth.currentUser!.id;
+        final data = _parsed!.map((r) => {
+          'user_id': userId,
+          'event': r.event,
+          'time_seconds': r.timeSeconds,
+          'wind_speed': r.windSpeed,
+          'lane': r.lane,
+          'meet_name': r.meetName,
+          'location': r.location,
+          'recorded_at': DateFormat('yyyy-MM-dd').format(r.recordedAt),
+        }).toList();
+        await supabase.from('time_records').insert(data);
       }
 
       if (mounted) {

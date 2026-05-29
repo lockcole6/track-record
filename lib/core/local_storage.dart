@@ -5,21 +5,15 @@ import '../models/time_record.dart';
 class AppStorage {
   static const _recordsBoxName = 'records';
   static const _settingsBoxName = 'settings';
-  static const _cacheBoxName = 'sb_cache';
-  static const _pendingBoxName = 'sb_pending';
 
   static Future<void> init() async {
     await Hive.initFlutter();
     await Hive.openBox<String>(_recordsBoxName);
     await Hive.openBox<String>(_settingsBoxName);
-    await Hive.openBox<String>(_cacheBoxName);
-    await Hive.openBox<String>(_pendingBoxName);
   }
 
   static Box<String> get _records => Hive.box<String>(_recordsBoxName);
   static Box<String> get _settings => Hive.box<String>(_settingsBoxName);
-  static Box<String> get _cache => Hive.box<String>(_cacheBoxName);
-  static Box<String> get _pending => Hive.box<String>(_pendingBoxName);
 
   static String get localUserId {
     var id = _settings.get('user_id');
@@ -73,45 +67,6 @@ class AppStorage {
     current.addAll(patch);
     await _settings.put('chart_$event', jsonEncode(current));
   }
-
-  // Supabase キャッシュ
-  static List<TimeRecord> getCachedSupabaseRecords() {
-    return _cache.values
-        .map((json) => TimeRecord.fromJson(jsonDecode(json) as Map<String, dynamic>))
-        .toList();
-  }
-
-  static Future<void> setCachedSupabaseRecords(List<TimeRecord> records) async {
-    await _cache.clear();
-    for (final r in records) {
-      await _cache.put(r.id, jsonEncode(_toMap(r)));
-    }
-  }
-
-  static Future<void> addCachedRecord(TimeRecord r) async {
-    await _cache.put(r.id, jsonEncode(_toMap(r)));
-  }
-
-  static Future<void> removeCachedRecord(String id) async {
-    await _cache.delete(id);
-  }
-
-  // オフライン pending キュー
-  static List<TimeRecord> getPendingRecords() {
-    return _pending.values
-        .map((json) => TimeRecord.fromJson(jsonDecode(json) as Map<String, dynamic>))
-        .toList();
-  }
-
-  static Future<void> addPendingRecord(TimeRecord r) async {
-    await _pending.put(r.id, jsonEncode(_toMap(r)));
-  }
-
-  static Future<void> removePendingRecord(String id) async {
-    await _pending.delete(id);
-  }
-
-  static bool get hasPendingRecords => _pending.isNotEmpty;
 
   static Map<String, dynamic> _toMap(TimeRecord r) => {
         'id': r.id,
