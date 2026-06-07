@@ -133,7 +133,13 @@ class _TimeChartState extends State<TimeChart> {
     final yMax = maxTime + padding;
     final color = Theme.of(context).colorScheme.primary;
     final trendColor = Theme.of(context).colorScheme.secondary;
-    final interval = max(1.0, (totalDays / 4).roundToDouble());
+    const bestColor = Color(0xFFFFD700);
+    final validForBest = widget.useWindAdjusted
+        ? <TimeRecord>[]
+        : filtered.where((r) => r.windSpeed == null || r.windSpeed! <= 2.0).toList();
+    final bestY = validForBest.isEmpty ? double.infinity : validForBest.map(_yValue).reduce(min);
+    final interval = max(1.0, (totalDays / 4).ceilToDouble());
+    final yInterval = _calcYInterval(yMax - yMin);
 
     return Column(
       children: [
@@ -160,10 +166,14 @@ class _TimeChartState extends State<TimeChart> {
                   sideTitles: SideTitles(
                     showTitles: true,
                     reservedSize: 48,
-                    getTitlesWidget: (value, meta) => Text(
-                      _formatTime(value),
-                      style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA)),
-                    ),
+                    interval: yInterval,
+                    getTitlesWidget: (value, meta) {
+                      if (value == meta.min || value == meta.max) return const SizedBox.shrink();
+                      return Text(
+                        _formatTime(value),
+                        style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA)),
+                      );
+                    },
                   ),
                 ),
                 bottomTitles: AxisTitles(
@@ -173,9 +183,16 @@ class _TimeChartState extends State<TimeChart> {
                     interval: interval,
                     getTitlesWidget: (value, meta) {
                       final date = baseDate.add(Duration(days: value.round()));
-                      return Text(
-                        DateFormat('M/d').format(date),
-                        style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA)),
+                      return SideTitleWidget(
+                        meta: meta,
+                        fitInside: SideTitleFitInsideData.fromTitleMeta(
+                          meta,
+                          distanceFromEdge: 4,
+                        ),
+                        child: Text(
+                          DateFormat('M/d').format(date),
+                          style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA)),
+                        ),
                       );
                     },
                   ),
@@ -192,12 +209,15 @@ class _TimeChartState extends State<TimeChart> {
                   barWidth: 2.5,
                   dotData: FlDotData(
                     show: true,
-                    getDotPainter: (spot, p, barData, i) => FlDotCirclePainter(
-                      radius: 4,
-                      color: color,
-                      strokeWidth: 2,
-                      strokeColor: const Color(0xFF1C1C28),
-                    ),
+                    getDotPainter: (spot, p, barData, i) {
+                      final isBest = spot.y == bestY;
+                      return FlDotCirclePainter(
+                        radius: isBest ? 5 : 4,
+                        color: isBest ? bestColor : color,
+                        strokeWidth: 2,
+                        strokeColor: const Color(0xFF1C1C28),
+                      );
+                    },
                   ),
                   belowBarData: BarAreaData(
                     show: true,
@@ -231,14 +251,59 @@ class _TimeChartState extends State<TimeChart> {
                   ),
               ],
               lineTouchData: LineTouchData(
+                getTouchedSpotIndicator: (barData, spotIndexes) {
+                  return spotIndexes.map((_) {
+                    if (barData.dashArray != null) {
+                      // 近似線のタッチインジケーターを非表示
+                      return TouchedSpotIndicatorData(
+                        const FlLine(color: Colors.transparent),
+                        FlDotData(show: false),
+                      );
+                    }
+                    return TouchedSpotIndicatorData(
+                      FlLine(color: color.withValues(alpha: 0.3), strokeWidth: 1),
+                      FlDotData(
+                        show: true,
+                        getDotPainter: (spot, __, ___, ____) => FlDotCirclePainter(
+                          radius: 5,
+                          color: spot.y == bestY ? bestColor : color,
+                          strokeWidth: 2,
+                          strokeColor: const Color(0xFF1C1C28),
+                        ),
+                      ),
+                    );
+                  }).toList();
+                },
                 touchTooltipData: LineTouchTooltipData(
                   getTooltipColor: (_) => const Color(0xFF2A2A3A),
                   getTooltipItems: (touchedSpots) => touchedSpots.map((s) {
-                    if (s.barIndex == 1) return null;
+                    if (s.barIndex == 1) {
+                      // 近似線は終点のみツールチップ表示
+                      if (s.spotIndex == trendSpots.length - 1) {
+                        final date = baseDate.add(Duration(days: s.x.round()));
+                        return LineTooltipItem(
+                          '予測 ${DateFormat('M/d').format(date)}\n${_formatTime(s.y)}',
+                          TextStyle(color: trendColor, fontWeight: FontWeight.w700, fontSize: 13),
+                        );
+                      }
+                      return null;
+                    }
                     final date = baseDate.add(Duration(days: s.x.round()));
+                    final record = widget.useWindAdjusted ? null : filtered.where((r) =>
+                      r.recordedAt.difference(baseDate).inDays.toDouble() == s.x &&
+                      _yValue(r) == s.y,
+                    ).firstOrNull;
+                    final windStr = record?.windSpeed != null
+                      ? ' (${record!.windSpeed! >= 0 ? '+' : ''}${record.windSpeed!.toStringAsFixed(1)})'
+                      : '';
+                    final isBest = s.y == bestY;
                     return LineTooltipItem(
-                      '${DateFormat('M/d').format(date)}\n${_formatTime(s.y)}',
-                      const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+                      '${DateFormat('M/d').format(date)}\n${_formatTime(s.y)}$windStr',
+                      TextStyle(
+                        color: isBest ? bestColor : Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
                     );
                   }).toList(),
                 ),
@@ -298,6 +363,15 @@ class _TimeChartState extends State<TimeChart> {
     final b = (sumY - m * sumX) / n;
     final x0 = spots.first.x;
     return [FlSpot(x0, m * x0 + b), FlSpot(maxX, m * maxX + b)];
+  }
+
+  double _calcYInterval(double range) {
+    if (range <= 0.4) return 0.1;
+    if (range <= 1.0) return 0.2;
+    if (range <= 2.0) return 0.5;
+    if (range <= 5.0) return 1.0;
+    if (range <= 10.0) return 2.0;
+    return 5.0;
   }
 
   String _formatTime(double seconds) {

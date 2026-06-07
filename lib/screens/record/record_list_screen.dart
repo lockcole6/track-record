@@ -343,26 +343,27 @@ class _RecordListScreenState extends State<RecordListScreen> {
   }
 
   Widget _buildBestBanner(TimeRecord best) {
+    const bestColor = Color(0xFFFFD700);
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.15),
+        color: bestColor.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.3)),
+        border: Border.all(color: bestColor.withValues(alpha: 0.35)),
       ),
       child: Row(
         children: [
-          Icon(Icons.emoji_events, size: 18, color: Theme.of(context).colorScheme.secondary),
+          const Icon(Icons.emoji_events, size: 18, color: bestColor),
           const SizedBox(width: 8),
-          Text('自己ベスト',
-              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.secondary, fontWeight: FontWeight.w600)),
+          const Text('自己ベスト',
+              style: TextStyle(fontSize: 12, color: bestColor, fontWeight: FontWeight.w600)),
           const Spacer(),
           Text(best.formattedTime,
-              style: TextStyle(
+              style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
-                  color: Theme.of(context).colorScheme.secondary,
+                  color: bestColor,
                   fontFamily: 'monospace')),
         ],
       ),
@@ -407,7 +408,7 @@ class _RecordRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
-    final secondary = Theme.of(context).colorScheme.secondary;
+    const bestColor = Color(0xFFFFD700);
 
     return Opacity(
       opacity: isExcluded ? 0.45 : 1.0,
@@ -415,11 +416,11 @@ class _RecordRow extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 8),
         decoration: BoxDecoration(
           color: isBest && !isExcluded
-              ? secondary.withValues(alpha: 0.1)
+              ? bestColor.withValues(alpha: 0.08)
               : Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(12),
           border: isBest && !isExcluded
-              ? Border.all(color: secondary.withValues(alpha: 0.4))
+              ? Border.all(color: bestColor.withValues(alpha: 0.35))
               : null,
         ),
         child: Row(
@@ -460,9 +461,9 @@ class _RecordRow extends StatelessWidget {
                             Row(
                               children: [
                                 if (isBest && !isExcluded)
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 4),
-                                    child: Icon(Icons.star, size: 12, color: secondary),
+                                  const Padding(
+                                    padding: EdgeInsets.only(right: 4),
+                                    child: Icon(Icons.star, size: 12, color: bestColor),
                                   ),
                                 Text(
                                   DateFormat('yyyy年M月d日').format(record.recordedAt),
