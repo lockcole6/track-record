@@ -15,6 +15,7 @@ class ImportScreen extends StatefulWidget {
 class _ImportScreenState extends State<ImportScreen> {
   final _controller = TextEditingController();
   List<TimeRecord>? _parsed;
+  Set<int> _selected = {};
   bool _isImporting = false;
   bool _isParsing = false;
   int _skippedCount = 0;
@@ -26,9 +27,9 @@ class _ImportScreenState extends State<ImportScreen> {
   }
 
   Future<void> _parse() async {
-    setState(() { _isParsing = true; _parsed = null; _skippedCount = 0; });
+    FocusScope.of(context).unfocus();
+    setState(() { _isParsing = true; _parsed = null; _selected = {}; _skippedCount = 0; });
     try {
-      // 既存データのキーセットを構築
       Set<String> existingKeys = {};
       if (AppStorage.isLocalMode) {
         existingKeys = AppStorage.getRecords().map((r) =>
@@ -55,6 +56,7 @@ class _ImportScreenState extends State<ImportScreen> {
       if (mounted) {
         setState(() {
           _parsed = newRecords;
+          _selected = Set.from(Iterable.generate(newRecords.length));
           _skippedCount = allParsed.length - newRecords.length;
         });
       }
@@ -64,18 +66,23 @@ class _ImportScreenState extends State<ImportScreen> {
   }
 
   Future<void> _import() async {
-    if (_parsed == null || _parsed!.isEmpty) return;
+    if (_parsed == null || _selected.isEmpty) return;
     setState(() => _isImporting = true);
+
+    final toImport = [
+      for (var i = 0; i < _parsed!.length; i++)
+        if (_selected.contains(i)) _parsed![i],
+    ];
 
     try {
       if (AppStorage.isLocalMode) {
-        for (final r in _parsed!) {
+        for (final r in toImport) {
           await AppStorage.saveRecord(r);
         }
       } else {
         final user = supabase.auth.currentUser;
         if (user == null) { if (mounted) context.go('/auth'); return; }
-        final data = _parsed!.map((r) => {
+        final data = toImport.map((r) => {
           'user_id': user.id,
           'event': r.event,
           'time_seconds': r.timeSeconds,
@@ -90,7 +97,7 @@ class _ImportScreenState extends State<ImportScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${_parsed!.length}件の記録を取り込みました')),
+          SnackBar(content: Text('${toImport.length}件の記録を取り込みました')),
         );
         Navigator.of(context).pop();
       }
@@ -107,8 +114,10 @@ class _ImportScreenState extends State<ImportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final allSelected = _parsed != null && _selected.length == _parsed!.length;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('JAAFデータを取り込む')),
+      appBar: AppBar(title: const Text('JAAFデータをインポート')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -127,8 +136,10 @@ class _ImportScreenState extends State<ImportScreen> {
                   Text('取り込み方法', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                   SizedBox(height: 6),
                   Text(
-                    '1. JAAFマイページの記録検索を開く\n'
+                    '1. JAAFマイページの選手記録を開く\n'
                     '2. 100m（200m・400m）の記録を全選択してコピー\n'
+                    '　　※ 各記録表の左上にある「100m」などの\n'
+                    '　　　 種目名も含めてコピーしてください\n'
                     '3. 下のテキストエリアに貼り付け\n'
                     '4.「解析」→「取り込む」',
                     style: TextStyle(fontSize: 12, color: Color(0xFF8888AA), height: 1.6),
@@ -166,20 +177,42 @@ class _ImportScreenState extends State<ImportScreen> {
               const SizedBox(height: 20),
               Row(
                 children: [
-                  Text(
-                    '${_parsed!.length}件の新規記録が見つかりました',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: Theme.of(context).colorScheme.primary,
+                  Expanded(
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      children: [
+                        Text(
+                          '${_parsed!.length}件の新規記録が見つかりました',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                        if (_skippedCount > 0)
+                          Text(
+                            '（$_skippedCount件は重複のためスキップ）',
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF8888AA)),
+                          ),
+                      ],
                     ),
                   ),
-                  if (_skippedCount > 0) ...[
-                    const SizedBox(width: 8),
-                    Text(
-                      '（$_skippedCount件は重複のためスキップ）',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF8888AA)),
+                  if (_parsed!.isNotEmpty)
+                    TextButton(
+                      onPressed: () {
+                        setState(() {
+                          if (allSelected) {
+                            _selected = {};
+                          } else {
+                            _selected = Set.from(Iterable.generate(_parsed!.length));
+                          }
+                        });
+                      },
+                      child: Text(
+                        allSelected ? '全解除' : '全選択',
+                        style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.primary),
+                      ),
                     ),
-                  ],
                 ],
               ),
               if (_parsed!.isEmpty)
@@ -193,19 +226,36 @@ class _ImportScreenState extends State<ImportScreen> {
                   ),
                 )
               else ...[
-                const SizedBox(height: 12),
-                ..._parsed!.map((r) => _PreviewRow(record: r)),
+                const SizedBox(height: 8),
+                ...List.generate(_parsed!.length, (i) {
+                  return _SelectablePreviewRow(
+                    record: _parsed![i],
+                    selected: _selected.contains(i),
+                    onChanged: (v) {
+                      setState(() {
+                        if (v == true) {
+                          _selected.add(i);
+                        } else {
+                          _selected.remove(i);
+                        }
+                      });
+                    },
+                  );
+                }),
                 const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: _isImporting ? null : _import,
-                    child: _isImporting
-                        ? const SizedBox(
-                            height: 20, width: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
-                          )
-                        : Text('${_parsed!.length}件を取り込む'),
+                SafeArea(
+                  top: false,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: (_isImporting || _selected.isEmpty) ? null : _import,
+                      child: _isImporting
+                          ? const SizedBox(
+                              height: 20, width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                            )
+                          : Text('${_selected.length}件を取り込む'),
+                    ),
                   ),
                 ),
               ],
@@ -217,50 +267,62 @@ class _ImportScreenState extends State<ImportScreen> {
   }
 }
 
-class _PreviewRow extends StatelessWidget {
+class _SelectablePreviewRow extends StatelessWidget {
   final TimeRecord record;
-  const _PreviewRow({required this.record});
+  final bool selected;
+  final ValueChanged<bool?> onChanged;
+  const _SelectablePreviewRow({required this.record, required this.selected, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(6),
+    return GestureDetector(
+      onTap: () => onChanged(!selected),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            Checkbox(
+              value: selected,
+              onChanged: onChanged,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
             ),
-            child: Text(record.event,
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary)),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(DateFormat('yyyy/M/d').format(record.recordedAt),
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF8888AA))),
-                if (record.meetName != null)
-                  Text(record.meetName!, style: const TextStyle(fontSize: 11, color: Color(0xFF666680)),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-              ],
+            const SizedBox(width: 4),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(record.event,
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary)),
             ),
-          ),
-          Text(record.formattedTime,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, fontFamily: 'monospace')),
-          if (record.windSpeed != null) ...[
-            const SizedBox(width: 6),
-            Text(record.windLabel, style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA))),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(DateFormat('yyyy/M/d').format(record.recordedAt),
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF8888AA))),
+                  if (record.meetName != null)
+                    Text(record.meetName!, style: const TextStyle(fontSize: 11, color: Color(0xFF666680)),
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                ],
+              ),
+            ),
+            Text(record.formattedTime,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, fontFamily: 'monospace')),
+            if (record.windSpeed != null) ...[
+              const SizedBox(width: 6),
+              Text(record.windLabel, style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA))),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -276,14 +338,12 @@ List<TimeRecord> _parseJaaf(String text) {
     final line = rawLine.trimRight();
     if (line.trim().isEmpty) continue;
 
-    // イベントヘッダー
     final t = line.trim();
     if (t == '100m' || t == '200m' || t == '400m') {
       currentEvent = t;
       continue;
     }
 
-    // テーブルヘッダー行をスキップ
     if (t.startsWith('年度') || t.startsWith('試技順')) continue;
 
     if (currentEvent == null) continue;
@@ -291,16 +351,13 @@ List<TimeRecord> _parseJaaf(String text) {
     final cols = line.split('\t');
     if (cols.length < 10) continue;
 
-    // 記録列（インデックス9）
     final timeStr = cols[9].trim();
     if (timeStr.isEmpty) continue;
     final timeSeconds = double.tryParse(timeStr);
     if (timeSeconds == null) continue;
 
-    // 備考列（インデックス12）- 欠場はスキップ
     if (cols.length > 12 && cols[12].trim() == '欠場') continue;
 
-    // 日付（インデックス3）
     final dateStr = cols[3].trim();
     final dateParts = dateStr.split('/');
     if (dateParts.length != 3) continue;
@@ -311,7 +368,6 @@ List<TimeRecord> _parseJaaf(String text) {
       continue;
     }
 
-    // 風速（インデックス10）
     double? wind;
     if (cols.length > 10) {
       final windStr = cols[10].trim();
@@ -322,16 +378,13 @@ List<TimeRecord> _parseJaaf(String text) {
       }
     }
 
-    // レーン（インデックス7、200mのみ）
     int? lane;
     if (currentEvent == '200m' && cols.length > 7) {
       lane = int.tryParse(cols[7].trim());
     }
 
-    // 大会名（インデックス4）
     final meetName = cols.length > 4 ? cols[4].trim() : null;
 
-    // 重複チェック
     final key = '$currentEvent|$dateStr|$timeStr';
     if (seen.contains(key)) continue;
     seen.add(key);

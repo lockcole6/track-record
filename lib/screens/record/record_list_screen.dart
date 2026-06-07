@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../core/csv_service.dart';
+import '../../core/file_export.dart';
 import '../../core/local_storage.dart';
 import '../../core/supabase_client.dart';
 import '../../models/time_record.dart';
@@ -47,6 +49,34 @@ class _RecordListScreenState extends State<RecordListScreen> {
     final valid = _records.where((r) => r.windSpeed == null || r.windSpeed! <= 2.0).toList();
     if (valid.isEmpty) return null;
     return valid.reduce((a, b) => a.timeSeconds < b.timeSeconds ? a : b);
+  }
+
+  Future<void> _exportCsv({required bool eventOnly}) async {
+    try {
+      List<TimeRecord> records;
+      if (AppStorage.isLocalMode) {
+        records = AppStorage.getRecords();
+        if (eventOnly) records = records.where((r) => r.event == _selectedEvent).toList();
+      } else {
+        final user = supabase.auth.currentUser;
+        if (user == null) { if (mounted) context.go('/auth'); return; }
+        var query = supabase.from('time_records').select().eq('user_id', user.id);
+        if (eventOnly) query = query.eq('event', _selectedEvent);
+        final data = await query.order('recorded_at', ascending: false);
+        records = (data as List).map((e) => TimeRecord.fromJson(e)).toList();
+      }
+
+      final csv = CsvService.exportToCsv(records);
+      final date = DateFormat('yyyyMMdd').format(DateTime.now());
+      final suffix = eventOnly ? '_$_selectedEvent' : '';
+      await saveCsvFile(csv, 'track_record${suffix}_$date.csv');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('エクスポートに失敗しました: $e'), backgroundColor: Colors.redAccent),
+        );
+      }
+    }
   }
 
   @override
@@ -121,6 +151,41 @@ class _RecordListScreenState extends State<RecordListScreen> {
           IconButton(
             icon: const Icon(Icons.add),
             onPressed: () => context.push('/record/new').then((_) => _loadRecords()),
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert),
+            onSelected: (val) {
+              if (val == 'export_current') _exportCsv(eventOnly: true);
+              if (val == 'export_all') _exportCsv(eventOnly: false);
+              if (val == 'import') context.push('/csv-import').then((_) => _loadRecords());
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'export_current',
+                child: Row(children: [
+                  const Icon(Icons.download_outlined, size: 18),
+                  const SizedBox(width: 10),
+                  Text('$_selectedEvent をCSVエクスポート'),
+                ]),
+              ),
+              const PopupMenuItem(
+                value: 'export_all',
+                child: Row(children: [
+                  Icon(Icons.download_outlined, size: 18),
+                  SizedBox(width: 10),
+                  Text('CSVをエクスポート'),
+                ]),
+              ),
+              const PopupMenuDivider(),
+              const PopupMenuItem(
+                value: 'import',
+                child: Row(children: [
+                  Icon(Icons.upload_file_outlined, size: 18),
+                  SizedBox(width: 10),
+                  Text('CSVをインポート'),
+                ]),
+              ),
+            ],
           ),
         ],
       ),

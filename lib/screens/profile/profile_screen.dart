@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import '../../core/csv_service.dart';
+import '../../core/file_export.dart';
 import '../../core/local_storage.dart';
 import '../../core/supabase_client.dart';
 import '../../models/profile.dart';
+import '../../models/time_record.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -89,7 +93,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final displayName = AppStorage.isLocalMode ? AppStorage.displayName : (_profile?.displayName ?? '未設定');
 
     return Scaffold(
-      appBar: AppBar(title: const Text('プロフィール')),
+      appBar: AppBar(title: const Text('設定')),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
@@ -221,6 +225,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _exportAllCsv(BuildContext context) async {
+    try {
+      List<TimeRecord> records;
+      if (AppStorage.isLocalMode) {
+        records = AppStorage.getRecords();
+      } else {
+        final user = supabase.auth.currentUser;
+        if (user == null) { if (context.mounted) context.go('/auth'); return; }
+        final data = await supabase
+            .from('time_records')
+            .select()
+            .eq('user_id', user.id)
+            .order('recorded_at', ascending: false);
+        records = (data as List).map((e) => TimeRecord.fromJson(e)).toList();
+      }
+      final csv = CsvService.exportToCsv(records);
+      final date = DateFormat('yyyyMMdd').format(DateTime.now());
+      await saveCsvFile(csv, 'track_record_$date.csv');
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('エクスポートに失敗しました: $e'), backgroundColor: Colors.redAccent),
+        );
+      }
+    }
+  }
+
   Widget _buildActions(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
@@ -230,18 +261,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: Column(
         children: [
           ListTile(
-            leading: Icon(Icons.upload_file_outlined, color: Theme.of(context).colorScheme.primary),
-            title: const Text('JAAFデータを取り込む'),
-            subtitle: const Text('マイページからコピーした記録を一括インポート', style: TextStyle(fontSize: 11)),
+            leading: Icon(Icons.table_chart_outlined, color: Theme.of(context).colorScheme.primary),
+            title: const Text('CSVをインポート'),
+            subtitle: const Text('CSVファイルから記録を取り込む（列マッピング対応）', style: TextStyle(fontSize: 11)),
             trailing: const Icon(Icons.chevron_right, color: Color(0xFF8888AA)),
-            onTap: () => context.push('/import'),
+            onTap: () => context.push('/csv-import').then((_) => _load()),
           ),
           const Divider(height: 1, indent: 16),
           ListTile(
-            leading: const Icon(Icons.delete_sweep_outlined, color: Colors.redAccent),
-            title: const Text('記録を全削除', style: TextStyle(color: Colors.redAccent)),
-            subtitle: const Text('すべての記録を削除します（取り消し不可）', style: TextStyle(fontSize: 11)),
-            onTap: () => _confirmDeleteAll(context),
+            leading: Icon(Icons.download_outlined, color: Theme.of(context).colorScheme.primary),
+            title: const Text('CSVをエクスポート'),
+            subtitle: const Text('すべての記録をCSVファイルに保存', style: TextStyle(fontSize: 11)),
+            trailing: const Icon(Icons.chevron_right, color: Color(0xFF8888AA)),
+            onTap: () => _exportAllCsv(context),
+          ),
+          const Divider(height: 1, indent: 16),
+          ListTile(
+            leading: Icon(Icons.upload_file_outlined, color: Theme.of(context).colorScheme.primary),
+            title: const Text('JAAFデータをインポート'),
+            subtitle: const Text('マイページからコピーした記録を一括インポート', style: TextStyle(fontSize: 11)),
+            trailing: const Icon(Icons.chevron_right, color: Color(0xFF8888AA)),
+            onTap: () => context.push('/import'),
           ),
           const Divider(height: 1, indent: 16),
           if (AppStorage.isLocalMode) ...[
@@ -269,6 +309,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 if (context.mounted) context.go('/auth');
               },
             ),
+          const Divider(height: 1, indent: 16),
+          ListTile(
+            leading: const Icon(Icons.delete_sweep_outlined, color: Colors.redAccent),
+            title: const Text('記録を全削除', style: TextStyle(color: Colors.redAccent)),
+            subtitle: const Text('すべての記録を削除します（取り消し不可）', style: TextStyle(fontSize: 11)),
+            onTap: () => _confirmDeleteAll(context),
+          ),
         ],
       ),
     );

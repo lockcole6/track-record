@@ -24,44 +24,51 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Column(
-            children: [
-              const Spacer(flex: 2),
-              Icon(
-                Icons.timer_outlined,
-                size: 72,
-                color: Theme.of(context).colorScheme.primary,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 28),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: Column(
+                  children: [
+                    const Spacer(flex: 2),
+                    Icon(
+                      Icons.timer_outlined,
+                      size: 72,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'TRACK RECORD',
+                      style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 2.5),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      '陸上タイムを記録・分析する',
+                      style: TextStyle(fontSize: 14, color: Color(0xFF8888AA)),
+                    ),
+                    const Spacer(flex: 2),
+                    _ModeCard(
+                      icon: Icons.cloud_outlined,
+                      title: 'ログイン / アカウント登録',
+                      description: 'クラウドに保存。\n複数端末やアプリ版とデータを共有できます。',
+                      onTap: _goSupabase,
+                      highlighted: true,
+                    ),
+                    const SizedBox(height: 12),
+                    _ModeCard(
+                      icon: Icons.phone_iphone_outlined,
+                      title: '登録なしで使う',
+                      description: 'このブラウザのみに保存。すぐ使えます。\n※ キャッシュ消去するとデータも消えます',
+                      onTap: _goLocal,
+                      highlighted: false,
+                    ),
+                    const Spacer(),
+                  ],
+                ),
               ),
-              const SizedBox(height: 20),
-              const Text(
-                'TRACK RECORD',
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 2.5),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                '陸上タイムを記録・分析する',
-                style: TextStyle(fontSize: 14, color: Color(0xFF8888AA)),
-              ),
-              const Spacer(flex: 2),
-              _ModeCard(
-                icon: Icons.cloud_outlined,
-                title: 'ログイン / アカウント登録',
-                description: 'クラウドに保存。\n複数端末やアプリ版とデータを共有できます。',
-                onTap: _goSupabase,
-                highlighted: true,
-              ),
-              const SizedBox(height: 12),
-              _ModeCard(
-                icon: Icons.phone_iphone_outlined,
-                title: '登録なしで使う',
-                description: 'このブラウザのみに保存。すぐ使えます。\n※ キャッシュ消去するとデータも消えます',
-                onTap: _goLocal,
-                highlighted: false,
-              ),
-              const Spacer(),
-            ],
+            ),
           ),
         ),
       ),

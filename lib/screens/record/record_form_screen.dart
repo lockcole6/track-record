@@ -370,9 +370,12 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
                       maxLines: 3,
                     ),
                     const SizedBox(height: 32),
-                    ElevatedButton(
-                      onPressed: _isLoading ? null : _save,
-                      child: Text(_isEditing ? '更新する' : '記録する'),
+                    SafeArea(
+                      top: false,
+                      child: ElevatedButton(
+                        onPressed: _isLoading ? null : _save,
+                        child: Text(_isEditing ? '更新する' : '記録する'),
+                      ),
                     ),
                   ],
                 ),

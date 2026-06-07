@@ -132,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     _buildYearlyBests(),
                     const SizedBox(height: 24),
                     _buildRecentRecords(),
+                    const SizedBox(height: 80),
                   ],
                 ),
               ),

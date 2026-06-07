@@ -9,6 +9,7 @@ import 'screens/record/record_list_screen.dart';
 import 'screens/record/record_form_screen.dart';
 import 'screens/profile/profile_screen.dart';
 import 'screens/import/import_screen.dart';
+import 'screens/csv_import/csv_import_screen.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 final _shellNavigatorKey = GlobalKey<NavigatorState>();
@@ -71,6 +72,11 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       parentNavigatorKey: _rootNavigatorKey,
+      path: '/csv-import',
+      builder: (_, __) => const CsvImportScreen(),
+    ),
+    GoRoute(
+      parentNavigatorKey: _rootNavigatorKey,
       path: '/record/new',
       builder: (_, __) => const RecordFormScreen(),
     ),
@@ -120,9 +126,9 @@ class MainShell extends StatelessWidget {
               activeIcon: Icon(Icons.timer),
               label: '記録'),
           BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline),
-              activeIcon: Icon(Icons.person),
-              label: 'プロフィール'),
+              icon: Icon(Icons.settings_outlined),
+              activeIcon: Icon(Icons.settings),
+              label: '設定'),
         ],
       ),
     );
