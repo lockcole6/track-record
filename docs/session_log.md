@@ -243,10 +243,112 @@ id,event,time_seconds,wind_speed,lane,meet_name,location,notes,recorded_at,creat
 
 ---
 
+---
+
+## セッション 2026-06-07（大規模改修・公開準備）
+
+### アプリ名変更
+- **Track Record → スプリント記録**
+- UI表示（ウェルカム・ログイン・ホームAppBar）・Androidアプリ名（AndroidManifest）を変更
+- サブタイトルも「陸上短距離タイム管理」「陸上短距離タイムを記録・分析する」に統一
+
+### UI・UX改善
+
+#### 設定画面（旧プロフィール画面）
+- AppBar・タブラベルを「プロフィール」→「設定」に変更
+- タブアイコンを `settings_outlined/settings`（歯車）に変更
+- 並び順統一：CSVをインポート → CSVをエクスポート → JAAFデータをインポート → クラウド移行 → ログアウト → 記録を全削除 → アカウントを削除
+
+#### 記録一覧画面
+- 400m選択時に無風換算トグルを非表示（400mに風速は適用しないため）
+- 右上のプラスボタン削除（FABと重複）
+- ソート切り替えボタン追加（新しい順 / 古い順）
+
+#### ホーム画面
+- 記録が0件のとき専用の空状態UIを表示（中央にアイコン＋テキスト）
+- 空状態の中央ボタン削除（FABのみに統一）
+
+#### 記録フォーム
+- 保存ボタンを `SafeArea(top: false)` で囲みAndroidナビゲーションバーとの重なりを解消
+
+#### JAAFインポート画面
+- スキップ件数表示の `Row` → `Wrap` でオーバーフロー解消
+- 「解析する」押下時にキーボードを自動dismiss
+- CSV インポートと同様のチェックボックス行選択UIを追加
+- AppBar タイトルを「JAAFデータをインポート」に変更
+
+#### グラフ（time_chart.dart）
+- Y軸interval自動計算（範囲に応じて0.1〜5.0）・端ラベルスキップでY軸重なり解消
+- X軸ラベルを `SideTitleFitInsideData` で端から内側にシフトし端衝突を解消
+- 近似線タッチ時のオレンジハイライト抑制（`getTouchedSpotIndicator`）
+- 近似線終端ツールチップ「予測 M/d\ntime」を追加
+- ツールチップに風速（括弧書き）を表示、無風換算モード時は非表示
+- 自己ベストドットをゴールド（#FFD700）・半径5に変更
+- 自己ベストバナー・行ボーダー色もゴールドに統一
+- 風速フィルタをホーム画面と統一（≤2.0）
+- 無風換算モードでは自己ベストハイライトなし
+
+### 新機能
+
+#### ローカル→クラウド移行（`AuthScreen(migrate: true)`）
+- 設定画面に「クラウドに移行」ボタン追加（ローカルモード時のみ表示）
+- `/migrate` ルートで `AuthScreen(migrate: true)` を表示
+- 新規登録後に既存のローカル記録をSupabaseにbulk insert
+- 移行後は自動的にSupabaseモードに切り替え
+
+#### アカウント削除
+- 設定画面に「アカウントを削除」ボタン追加（Supabaseモード時のみ）
+- `delete_user()` RPC → ON DELETE CASCADE で time_records・profiles を一括削除
+- 削除順を RPC先行 に修正（記録/プロフィール消えてAuth残る半端状態を防止）
+
+#### パスワード表示トグル
+- ログイン・登録フォームのパスワード欄に目アイコンで表示/非表示切り替え
+
+#### エクスポート改善
+- 記録が0件の場合はエクスポートせずSnackBarを表示
+- Web版エクスポート時に確認ダイアログを表示
+
+#### CSVインポート
+- モバイルブラウザでカメラ/フォト選択になる問題を修正（`FileType.any` → `FileType.custom(['csv','txt'])`）
+- クォート内改行を含むCSVが壊れる問題を修正（行split前パース → 文字単位パース）
+
+### 認証・セキュリティ
+- 新規登録フォームに警告テキスト追加（確認メールなし・パスワードメモ必須・6文字以上）
+- `signUp` 後に `session == null`（メール確認ON）のときエラーで止まるよう修正
+- `supabase_schema.sql` に `delete_user()` 関数定義を追加（新環境セットアップ用）
+
+### ウェルカム画面
+- ローカルモードの説明文を「デバイスのみに保存。アプリ削除・データ消去でデータも消えます」に変更
+- ランドスケープ時のオーバーフロー修正（`LayoutBuilder` + `SingleChildScrollView` + `ConstrainedBox` + `IntrinsicHeight`）
+
+### CSV フォーマット変更
+- エクスポート列順を変更: `event, time_seconds, recorded_at, wind_speed, lane, meet_name, location, notes`
+
+### Play Store 公開準備
+- リリース署名（keystore）設定完了（`android/key.properties` + `build.gradle.kts`）
+- `key.properties` と `.jks` は `.gitignore` 済み（gitにパスワード上がらない）
+- AABビルド確認済み（`flutter build appbundle --release`）
+- プライバシーポリシー公開済み（GitHub Pages）
+- Google Play Developer アカウント登録中（本人確認審査待ち）
+
+---
+
+## 現在のgit状態（2026-06-07時点）
+
+```
+最新コミット:
+f97d737 バグ修正・UI改善
+8ec4132 公開準備・機能改善
+```
+
+---
+
 ## 新スレッドへの申し送り事項
 
 1. **コードベースは安定している**。クラッシュ系バグは全部修正済み。
-2. **オフラインファーストは未実装**。巻き戻し済み。実装するなら改めて設計から。
-3. **Androidビルドは動作確認済み**（Supabase通信・ローカルモード両方）。
-4. **Vercelへの自動デプロイは機能している**。main push で反映される。
-5. `flutter analyze` はエラー0、info16件（スタイル系）。
+2. **Play Store 審査待ち**。Google Play Developer アカウントの本人確認が通り次第、アプリ登録・AABアップロードを進める。
+3. **アプリアイコンは未作成**。デフォルトのFlutterアイコンのまま。公開前に差し替えが必要。
+4. **Supabase の `delete_user()` RPC は本番環境に適用済み**（schema.sql は参照用）。
+5. **オフラインファーストは未実装**。巻き戻し済み。実装するなら改めて設計から。
+6. `flutter analyze` はエラー0。
+7. **Vercelへの自動デプロイは機能している**。main push で反映される。
