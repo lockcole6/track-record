@@ -55,6 +55,9 @@ class _AuthScreenState extends State<AuthScreen> {
           email: _emailController.text.trim(),
           password: _passwordController.text,
         );
+        if (res.session == null) {
+          throw AuthException('メール確認が必要な設定になっています。Supabase のメール確認をOFFにしてください。');
+        }
         if (res.user != null) {
           await supabase.from('profiles').insert({
             'id': res.user!.id,

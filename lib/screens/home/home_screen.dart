@@ -167,12 +167,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 14, color: Color(0xFF8888AA), height: 1.7),
               ),
-              const SizedBox(height: 32),
-              ElevatedButton.icon(
-                onPressed: () => context.push('/record/new').then((_) => _loadRecords()),
-                icon: const Icon(Icons.add),
-                label: const Text('記録を追加', style: TextStyle(fontWeight: FontWeight.w700)),
-              ),
             ],
           ),
         ),

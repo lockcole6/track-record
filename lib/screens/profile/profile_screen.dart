@@ -250,8 +250,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (user == null) { if (context.mounted) context.go('/auth'); return; }
 
     try {
-      await supabase.from('time_records').delete().eq('user_id', user.id);
-      await supabase.from('profiles').delete().eq('id', user.id);
+      // delete_user() が auth.users を削除 → ON DELETE CASCADE で time_records・profiles も連鎖削除
       await supabase.rpc('delete_user');
       await supabase.auth.signOut();
       await AppStorage.clearMode();

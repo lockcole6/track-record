@@ -42,7 +42,8 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
 
   Future<void> _pickFile() async {
     final result = await FilePicker.platform.pickFiles(
-      type: FileType.any,
+      type: FileType.custom,
+      allowedExtensions: ['csv', 'txt'],
       withData: true,
     );
     if (result == null || result.files.isEmpty) return;

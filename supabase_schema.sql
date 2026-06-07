@@ -44,7 +44,21 @@ CREATE INDEX idx_time_records_user_event ON public.time_records (user_id, event)
 CREATE INDEX idx_time_records_recorded_at ON public.time_records (recorded_at DESC);
 
 
--- 3. 新規ユーザー登録時にprofilesを自動作成するトリガー（任意）
+-- 3. 認証ユーザー削除RPC（クライアントから呼び出す）
+-- Supabase Dashboard > SQL Editor で実行してください
+CREATE OR REPLACE FUNCTION delete_user()
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = auth
+AS $$
+BEGIN
+  DELETE FROM auth.users WHERE id = auth.uid();
+END;
+$$;
+
+
+-- 4. 新規ユーザー登録時にprofilesを自動作成するトリガー（任意）
 -- CREATE OR REPLACE FUNCTION public.handle_new_user()
 -- RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 -- BEGIN

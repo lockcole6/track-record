@@ -177,10 +177,6 @@ class _RecordListScreenState extends State<RecordListScreen> {
       appBar: AppBar(
         title: const Text('記録一覧'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: () => context.push('/record/new').then((_) => _loadRecords()),
-          ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert),
             onSelected: (val) {

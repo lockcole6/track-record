@@ -45,35 +45,40 @@ class CsvService {
 
   static List<List<String>> parseCsvText(String text) {
     final cleaned = text.startsWith('﻿') ? text.substring(1) : text;
-    return cleaned
-        .split(RegExp(r'\r?\n'))
-        .where((l) => l.trim().isNotEmpty)
-        .map(_parseLine)
-        .toList();
-  }
-
-  static List<String> _parseLine(String line) {
-    final result = <String>[];
+    final rows = <List<String>>[];
+    final currentRow = <String>[];
     final buf = StringBuffer();
     var inQuotes = false;
-    for (var i = 0; i < line.length; i++) {
-      final c = line[i];
+
+    for (var i = 0; i < cleaned.length; i++) {
+      final c = cleaned[i];
       if (c == '"') {
-        if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
+        if (inQuotes && i + 1 < cleaned.length && cleaned[i + 1] == '"') {
           buf.write('"');
           i++;
         } else {
           inQuotes = !inQuotes;
         }
       } else if (c == ',' && !inQuotes) {
-        result.add(buf.toString());
+        currentRow.add(buf.toString());
         buf.clear();
+      } else if ((c == '\r' || c == '\n') && !inQuotes) {
+        if (c == '\r' && i + 1 < cleaned.length && cleaned[i + 1] == '\n') i++;
+        currentRow.add(buf.toString().trimRight());
+        buf.clear();
+        if (currentRow.any((s) => s.isNotEmpty)) rows.add(List<String>.from(currentRow));
+        currentRow.clear();
       } else {
         buf.write(c);
       }
     }
-    result.add(buf.toString().trimRight());
-    return result;
+    // 末尾の改行なし行
+    if (buf.isNotEmpty || currentRow.isNotEmpty) {
+      currentRow.add(buf.toString().trimRight());
+      if (currentRow.any((s) => s.isNotEmpty)) rows.add(List<String>.from(currentRow));
+    }
+
+    return rows;
   }
 
   // Auto-detect mapping from header row (matches appExportColumns)
