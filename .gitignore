@@ -1,3 +1,6 @@
+# Local docs
+docs/
+
 # Environment variables
 .env
 .env.*
