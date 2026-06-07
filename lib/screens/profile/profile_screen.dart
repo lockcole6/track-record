@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -225,6 +226,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _confirmDeleteAccount(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1C1C28),
+        title: const Text('アカウントを削除'),
+        content: const Text(
+          'アカウントとすべての記録を削除します。\nこの操作は取り消せません。',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('キャンセル')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('削除する', style: TextStyle(color: Colors.redAccent)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    final user = supabase.auth.currentUser;
+    if (user == null) { if (context.mounted) context.go('/auth'); return; }
+
+    try {
+      await supabase.from('time_records').delete().eq('user_id', user.id);
+      await supabase.from('profiles').delete().eq('id', user.id);
+      await supabase.rpc('delete_user');
+      await supabase.auth.signOut();
+      await AppStorage.clearMode();
+      if (context.mounted) context.go('/welcome');
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('削除に失敗しました: $e'), backgroundColor: Colors.redAccent),
+        );
+      }
+    }
+  }
+
   Future<void> _exportAllCsv(BuildContext context) async {
     try {
       List<TimeRecord> records;
@@ -240,9 +280,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
             .order('recorded_at', ascending: false);
         records = (data as List).map((e) => TimeRecord.fromJson(e)).toList();
       }
+      if (records.isEmpty) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('エクスポートする記録がありません')),
+          );
+        }
+        return;
+      }
+      final filename = 'track_record_${DateFormat('yyyyMMdd').format(DateTime.now())}.csv';
+      if (kIsWeb && context.mounted) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('CSVをダウンロード'),
+            content: Text('${records.length}件の記録を\n$filename としてダウンロードします。'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('キャンセル')),
+              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ダウンロード')),
+            ],
+          ),
+        );
+        if (confirmed != true) return;
+      }
       final csv = CsvService.exportToCsv(records);
-      final date = DateFormat('yyyyMMdd').format(DateTime.now());
-      await saveCsvFile(csv, 'track_record_$date.csv');
+      await saveCsvFile(csv, filename);
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -288,8 +350,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ListTile(
               leading: Icon(Icons.storage_outlined, color: Theme.of(context).colorScheme.primary),
               title: Text('ローカルモード使用中', style: TextStyle(color: Theme.of(context).colorScheme.primary)),
-              subtitle: const Text('データはこのブラウザのみに保存されます', style: TextStyle(fontSize: 11)),
+              subtitle: const Text('データはこのデバイスのみに保存されます', style: TextStyle(fontSize: 11)),
             ),
+            const Divider(height: 1, indent: 16),
+            ListTile(
+              leading: Icon(Icons.cloud_upload_outlined, color: Theme.of(context).colorScheme.primary),
+              title: Text('クラウドに移行', style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+              subtitle: const Text('アカウントを作成してデータをクラウドに移行します', style: TextStyle(fontSize: 11)),
+              trailing: const Icon(Icons.chevron_right, color: Color(0xFF8888AA)),
+              onTap: () => context.push('/migrate'),
+            ),
+            const Divider(height: 1, indent: 16),
             ListTile(
               leading: const Icon(Icons.cloud_outlined, color: Color(0xFF8888AA)),
               title: const Text('最初の画面に戻る', style: TextStyle(color: Color(0xFF8888AA))),
@@ -316,6 +387,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
             subtitle: const Text('すべての記録を削除します（取り消し不可）', style: TextStyle(fontSize: 11)),
             onTap: () => _confirmDeleteAll(context),
           ),
+          if (!AppStorage.isLocalMode) ...[
+            const Divider(height: 1, indent: 16),
+            ListTile(
+              leading: const Icon(Icons.manage_accounts_outlined, color: Colors.redAccent),
+              title: const Text('アカウントを削除', style: TextStyle(color: Colors.redAccent)),
+              subtitle: const Text('記録・アカウントをすべて削除します（取り消し不可）', style: TextStyle(fontSize: 11)),
+              onTap: () => _confirmDeleteAccount(context),
+            ),
+          ],
         ],
       ),
     );

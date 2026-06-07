@@ -96,7 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('TRACK RECORD', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+            const Text('スプリント記録', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
             Text(
               DateFormat('yyyy年M月d日').format(DateTime.now()),
               style: const TextStyle(fontSize: 11, color: Color(0xFF8888AA), fontWeight: FontWeight.normal),
@@ -121,21 +121,23 @@ class _HomeScreenState extends State<HomeScreen> {
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _loadRecords,
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildBestTimesSection(bests),
-                    const SizedBox(height: 24),
-                    _buildYearlyBests(),
-                    const SizedBox(height: 24),
-                    _buildRecentRecords(),
-                    const SizedBox(height: 80),
-                  ],
-                ),
-              ),
+              child: _records.isEmpty
+                  ? _buildEmptyState()
+                  : SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildBestTimesSection(bests),
+                          const SizedBox(height: 24),
+                          _buildYearlyBests(),
+                          const SizedBox(height: 24),
+                          _buildRecentRecords(),
+                          const SizedBox(height: 80),
+                        ],
+                      ),
+                    ),
             ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/record/new').then((_) => _loadRecords()),
@@ -143,6 +145,37 @@ class _HomeScreenState extends State<HomeScreen> {
         foregroundColor: Colors.black,
         icon: const Icon(Icons.add),
         label: const Text('記録を追加', style: TextStyle(fontWeight: FontWeight.w700)),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: Padding(
+          padding: const EdgeInsets.all(40),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.timer_outlined, size: 72, color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4)),
+              const SizedBox(height: 24),
+              const Text('記録はまだありません', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 12),
+              const Text(
+                '右下のボタンから\n最初の記録を追加してみましょう',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, color: Color(0xFF8888AA), height: 1.7),
+              ),
+              const SizedBox(height: 32),
+              ElevatedButton.icon(
+                onPressed: () => context.push('/record/new').then((_) => _loadRecords()),
+                icon: const Icon(Icons.add),
+                label: const Text('記録を追加', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

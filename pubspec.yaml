@@ -1,5 +1,5 @@
 name: track_record
-description: "陸上タイム記録アプリ"
+description: "陸上短距離タイム記録アプリ"
 publish_to: 'none'
 
 version: 1.0.0+1

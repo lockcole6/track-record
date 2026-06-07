@@ -56,6 +56,11 @@ final appRouter = GoRouter(
       path: '/auth',
       builder: (_, __) => const AuthScreen(),
     ),
+    GoRoute(
+      parentNavigatorKey: _rootNavigatorKey,
+      path: '/migrate',
+      builder: (_, __) => const AuthScreen(migrate: true),
+    ),
     ShellRoute(
       navigatorKey: _shellNavigatorKey,
       builder: (context, state, child) => MainShell(child: child),

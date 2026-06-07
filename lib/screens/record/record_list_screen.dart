@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -22,6 +23,7 @@ class _RecordListScreenState extends State<RecordListScreen> {
 
   Set<String> _excludedIds = {};
   bool _useWindAdjusted = false;
+  bool _sortNewest = true;
 
   List<TimeRecord> get _chartRecords {
     return _records
@@ -65,11 +67,33 @@ class _RecordListScreenState extends State<RecordListScreen> {
         final data = await query.order('recorded_at', ascending: false);
         records = (data as List).map((e) => TimeRecord.fromJson(e)).toList();
       }
-
-      final csv = CsvService.exportToCsv(records);
+      if (records.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('エクスポートする記録がありません')),
+          );
+        }
+        return;
+      }
       final date = DateFormat('yyyyMMdd').format(DateTime.now());
       final suffix = eventOnly ? '_$_selectedEvent' : '';
-      await saveCsvFile(csv, 'track_record${suffix}_$date.csv');
+      final filename = 'track_record${suffix}_$date.csv';
+      if (kIsWeb && mounted) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('CSVをダウンロード'),
+            content: Text('${records.length}件の記録を\n$filename としてダウンロードします。'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('キャンセル')),
+              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ダウンロード')),
+            ],
+          ),
+        );
+        if (confirmed != true) return;
+      }
+      final csv = CsvService.exportToCsv(records);
+      await saveCsvFile(csv, filename);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -92,7 +116,9 @@ class _RecordListScreenState extends State<RecordListScreen> {
       final all = AppStorage.getRecords()
           .where((r) => r.event == _selectedEvent)
           .toList()
-        ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+        ..sort((a, b) => _sortNewest
+            ? b.recordedAt.compareTo(a.recordedAt)
+            : a.recordedAt.compareTo(b.recordedAt));
       setState(() {
         _records = all;
         _isLoading = false;
@@ -107,7 +133,7 @@ class _RecordListScreenState extends State<RecordListScreen> {
           .select()
           .eq('user_id', user.id)
           .eq('event', _selectedEvent)
-          .order('recorded_at', ascending: false);
+          .order('recorded_at', ascending: !_sortNewest);
       if (mounted) setState(() {
         _records = (data as List).map((e) => TimeRecord.fromJson(e)).toList();
       });
@@ -124,7 +150,10 @@ class _RecordListScreenState extends State<RecordListScreen> {
   }
 
   void _onEventChanged(String event) {
-    setState(() => _selectedEvent = event);
+    setState(() {
+      _selectedEvent = event;
+      if (event == '400m') _useWindAdjusted = false;
+    });
     _loadChartSettings();
     _loadRecords();
   }
@@ -207,6 +236,37 @@ class _RecordListScreenState extends State<RecordListScreen> {
                               SliverToBoxAdapter(child: _buildChartSection()),
                               if (best != null)
                                 SliverToBoxAdapter(child: _buildBestBanner(best)),
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                                  child: Row(
+                                    children: [
+                                      const Text('記録一覧', style: TextStyle(fontSize: 12, color: Color(0xFF8888AA), fontWeight: FontWeight.w600, letterSpacing: 1)),
+                                      const Spacer(),
+                                      GestureDetector(
+                                        onTap: () {
+                                          setState(() => _sortNewest = !_sortNewest);
+                                          _loadRecords();
+                                        },
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              _sortNewest ? Icons.arrow_downward : Icons.arrow_upward,
+                                              size: 13,
+                                              color: Theme.of(context).colorScheme.primary,
+                                            ),
+                                            const SizedBox(width: 3),
+                                            Text(
+                                              _sortNewest ? '新しい順' : '古い順',
+                                              style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                               SliverPadding(
                                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                                 sliver: SliverList(
@@ -316,11 +376,13 @@ class _RecordListScreenState extends State<RecordListScreen> {
                 setState(() => _useWindAdjusted = false);
                 _saveChartSettings();
               }),
-              const SizedBox(width: 6),
-              _plotToggle(label: '無風換算', active: _useWindAdjusted, onTap: () {
-                setState(() => _useWindAdjusted = true);
-                _saveChartSettings();
-              }),
+              if (_selectedEvent != '400m') ...[
+                const SizedBox(width: 6),
+                _plotToggle(label: '無風換算', active: _useWindAdjusted, onTap: () {
+                  setState(() => _useWindAdjusted = true);
+                  _saveChartSettings();
+                }),
+              ],
               const Spacer(),
               if (_excludedIds.isNotEmpty)
                 GestureDetector(

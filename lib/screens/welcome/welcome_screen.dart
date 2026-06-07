@@ -40,12 +40,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     ),
                     const SizedBox(height: 20),
                     const Text(
-                      'TRACK RECORD',
+                      'スプリント記録',
                       style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 2.5),
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      '陸上タイムを記録・分析する',
+                      '陸上短距離タイムを記録・分析する',
                       style: TextStyle(fontSize: 14, color: Color(0xFF8888AA)),
                     ),
                     const Spacer(flex: 2),
@@ -60,7 +60,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     _ModeCard(
                       icon: Icons.phone_iphone_outlined,
                       title: '登録なしで使う',
-                      description: 'このブラウザのみに保存。すぐ使えます。\n※ キャッシュ消去するとデータも消えます',
+                      description: 'このデバイスのみに保存。アカウント不要ですぐ使えます。\n※ アプリ削除・データ消去でデータも消えます',
                       onTap: _goLocal,
                       highlighted: false,
                     ),
