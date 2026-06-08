@@ -1,11 +1,11 @@
 {
-    "name": "track_record",
-    "short_name": "track_record",
+    "name": "スプリント記録",
+    "short_name": "スプリント記録",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#12121A",
+    "theme_color": "#12121A",
+    "description": "陸上短距離のタイムを記録・管理・分析するWebアプリ。",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
