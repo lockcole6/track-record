@@ -352,14 +352,14 @@ class _RecordFormScreenState extends State<RecordFormScreen> {
                     const SizedBox(height: 10),
                     TextFormField(
                       controller: _meetNameController,
-                      decoration: const InputDecoration(labelText: '例: 第31回相模原ナイタースプリント記録会'),
+                      decoration: const InputDecoration(labelText: '例: ○○記録会'),
                     ),
                     const SizedBox(height: 20),
                     _sectionLabel('場所（任意）'),
                     const SizedBox(height: 10),
                     TextFormField(
                       controller: _locationController,
-                      decoration: const InputDecoration(labelText: '例: 国立競技場'),
+                      decoration: const InputDecoration(labelText: '例: ○○競技場'),
                     ),
                     const SizedBox(height: 20),
                     _sectionLabel('メモ（任意）'),
