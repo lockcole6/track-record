@@ -61,22 +61,19 @@ class _HomeScreenState extends State<HomeScreen> {
     const events = ['100m', '200m', '400m'];
     return {
       for (final e in events)
-        e: _records.where((r) => r.event == e && (r.windSpeed == null || r.windSpeed! <= 2.0)).isEmpty
-            ? null
-            : _records.where((r) => r.event == e && (r.windSpeed == null || r.windSpeed! <= 2.0))
-                .reduce((a, b) => a.timeSeconds < b.timeSeconds ? a : b),
+        e: TimeRecord.bestOf(_records.where((r) => r.event == e)),
     };
   }
 
-  // 年毎の自己ベスト（風速2.0超を除外）
+  // 年毎の自己ベスト（風速2.0超を除外、同タイムは風速が低い方を採用）
   List<MapEntry<int, Map<String, TimeRecord?>>> _yearlyBests() {
     final map = <int, Map<String, TimeRecord?>>{};
     for (final r in _records) {
-      if (r.windSpeed != null && r.windSpeed! > 2.0) continue;
+      if (!r.isWindLegal) continue;
       final year = r.recordedAt.year;
       map.putIfAbsent(year, () => {'100m': null, '200m': null, '400m': null});
       final current = map[year]![r.event];
-      if (current == null || r.timeSeconds < current.timeSeconds) {
+      if (current == null || r.isBetterThan(current)) {
         map[year]![r.event] = r;
       }
     }

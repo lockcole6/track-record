@@ -23,6 +23,7 @@ class _RecordListScreenState extends State<RecordListScreen> {
 
   Set<String> _excludedIds = {};
   bool _useWindAdjusted = false;
+  bool _showTrend = true;
   bool _sortNewest = true;
 
   List<TimeRecord> get _chartRecords {
@@ -36,6 +37,7 @@ class _RecordListScreenState extends State<RecordListScreen> {
     final s = AppStorage.getChartSettings(_selectedEvent);
     setState(() {
       _useWindAdjusted = s['wind'] == true;
+      _showTrend = s['trend'] != false;
       _excludedIds = Set<String>.from((s['excluded'] as List? ?? []));
     });
   }
@@ -43,14 +45,13 @@ class _RecordListScreenState extends State<RecordListScreen> {
   Future<void> _saveChartSettings() async {
     await AppStorage.patchChartSettings(_selectedEvent, {
       'wind': _useWindAdjusted,
+      'trend': _showTrend,
       'excluded': _excludedIds.toList(),
     });
   }
 
   TimeRecord? get _bestRecord {
-    final valid = _records.where((r) => r.windSpeed == null || r.windSpeed! <= 2.0).toList();
-    if (valid.isEmpty) return null;
-    return valid.reduce((a, b) => a.timeSeconds < b.timeSeconds ? a : b);
+    return TimeRecord.bestOf(_records);
   }
 
   Future<void> _exportCsv({required bool eventOnly}) async {
@@ -351,6 +352,7 @@ class _RecordListScreenState extends State<RecordListScreen> {
                   Container(width: 16, height: 2, color: Theme.of(context).colorScheme.primary),
                   const SizedBox(width: 4),
                   const Text('実測', style: TextStyle(fontSize: 10, color: Color(0xFF8888AA))),
+                  if (_showTrend) ...[
                   const SizedBox(width: 8),
                   SizedBox(
                     width: 16,
@@ -361,6 +363,7 @@ class _RecordListScreenState extends State<RecordListScreen> {
                   ),
                   const SizedBox(width: 4),
                   const Text('近似', style: TextStyle(fontSize: 10, color: Color(0xFF8888AA))),
+                  ],
                 ],
               ),
             ],
@@ -379,6 +382,8 @@ class _RecordListScreenState extends State<RecordListScreen> {
                   _saveChartSettings();
                 }),
               ],
+              const SizedBox(width: 6),
+              _trendToggle(),
               const Spacer(),
               if (_excludedIds.isNotEmpty)
                 GestureDetector(
@@ -393,6 +398,7 @@ class _RecordListScreenState extends State<RecordListScreen> {
             key: ValueKey(_selectedEvent),
             records: _chartRecords,
             useWindAdjusted: _useWindAdjusted,
+            showTrend: _showTrend,
             eventKey: _selectedEvent,
           ),
         ],
@@ -424,6 +430,43 @@ class _RecordListScreenState extends State<RecordListScreen> {
                   color: bestColor,
                   fontFamily: 'monospace')),
         ],
+      ),
+    );
+  }
+
+  Widget _trendToggle() {
+    final secondary = Theme.of(context).colorScheme.secondary;
+    return GestureDetector(
+      onTap: () {
+        setState(() => _showTrend = !_showTrend);
+        _saveChartSettings();
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: _showTrend ? secondary.withValues(alpha: 0.7) : Colors.transparent,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              _showTrend ? Icons.check_box : Icons.check_box_outline_blank,
+              size: 13,
+              color: _showTrend ? secondary : const Color(0xFF8888AA),
+            ),
+            const SizedBox(width: 4),
+            Text('近似線',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: _showTrend ? secondary : const Color(0xFF8888AA),
+                )),
+          ],
+        ),
       ),
     );
   }

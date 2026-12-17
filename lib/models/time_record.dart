@@ -59,6 +59,30 @@ class TimeRecord {
     return timeSeconds.toStringAsFixed(2);
   }
 
+  /// 自己ベスト判定の対象か（追い風2.0m/s超は参考記録として除外）
+  bool get isWindLegal => windSpeed == null || windSpeed! <= 2.0;
+
+  /// 自己ベスト比較：タイムが速い方を優先。
+  /// 同タイム（1/100秒単位）の場合は風速が低い（向かい風寄り）方を優先。
+  bool isBetterThan(TimeRecord other) {
+    final a = (timeSeconds * 100).round();
+    final b = (other.timeSeconds * 100).round();
+    if (a != b) return a < b;
+    final wa = windSpeed ?? double.infinity;
+    final wb = other.windSpeed ?? double.infinity;
+    return wa < wb;
+  }
+
+  /// 有効記録の中からベストを返す
+  static TimeRecord? bestOf(Iterable<TimeRecord> records) {
+    TimeRecord? best;
+    for (final r in records) {
+      if (!r.isWindLegal) continue;
+      if (best == null || r.isBetterThan(best)) best = r;
+    }
+    return best;
+  }
+
   String get windLabel {
     if (windSpeed == null) return '';
     final sign = windSpeed! >= 0 ? '+' : '';

@@ -9,12 +9,14 @@ import '../models/time_record.dart';
 class TimeChart extends StatefulWidget {
   final List<TimeRecord> records;
   final bool useWindAdjusted;
+  final bool showTrend;
   final String? eventKey;
 
   const TimeChart({
     super.key,
     required this.records,
     this.useWindAdjusted = false,
+    this.showTrend = true,
     this.eventKey,
   });
 
@@ -25,12 +27,37 @@ class TimeChart extends StatefulWidget {
 class _TimeChartState extends State<TimeChart> {
   DateTime? _startDate;
   DateTime? _endDate;
+  // 縦軸の手動範囲（null = 自動）
+  double? _yMinManual;
+  double? _yMaxManual;
 
   @override
   void initState() {
     super.initState();
+    _loadYRange();
     _initDates();
   }
+
+  void _loadYRange() {
+    if (widget.eventKey == null) return;
+    final saved = AppStorage.getChartSettings(widget.eventKey!);
+    final lo = (saved['yMin'] as num?)?.toDouble();
+    final hi = (saved['yMax'] as num?)?.toDouble();
+    if (lo != null && hi != null && lo < hi) {
+      _yMinManual = lo;
+      _yMaxManual = hi;
+    }
+  }
+
+  void _saveYRange() {
+    if (widget.eventKey == null) return;
+    AppStorage.patchChartSettings(widget.eventKey!, {
+      'yMin': _yMinManual,
+      'yMax': _yMaxManual,
+    });
+  }
+
+  bool get _isManualY => _yMinManual != null && _yMaxManual != null;
 
   void _initDates() {
     if (widget.records.isEmpty) return;
@@ -120,7 +147,7 @@ class _TimeChartState extends State<TimeChart> {
     }
 
     // 近似曲線を先に計算してy範囲に含める
-    final trendSpots = _calcTrendLine(spots, totalDays);
+    final trendSpots = widget.showTrend ? _calcTrendLine(spots, totalDays) : <FlSpot>[];
 
     final allYValues = [
       ...spots.map((s) => s.y),
@@ -129,8 +156,8 @@ class _TimeChartState extends State<TimeChart> {
     final minTime = allYValues.reduce(min);
     final maxTime = allYValues.reduce(max);
     final padding = (maxTime - minTime) < 0.5 ? 0.5 : (maxTime - minTime) * 0.2;
-    final yMin = minTime - padding;
-    final yMax = maxTime + padding;
+    final yMin = _isManualY ? _yMinManual! : minTime - padding;
+    final yMax = _isManualY ? _yMaxManual! : maxTime + padding;
     final color = Theme.of(context).colorScheme.primary;
     final trendColor = Theme.of(context).colorScheme.secondary;
     const bestColor = Color(0xFFFFD700);
@@ -140,6 +167,7 @@ class _TimeChartState extends State<TimeChart> {
     final bestY = validForBest.isEmpty ? double.infinity : validForBest.map(_yValue).reduce(min);
     final interval = max(1.0, (totalDays / 4).ceilToDouble());
     final yInterval = _calcYInterval(yMax - yMin);
+    final gridColor = Colors.white.withValues(alpha: 0.08);
 
     return Column(
       children: [
@@ -155,10 +183,14 @@ class _TimeChartState extends State<TimeChart> {
               maxX: totalDays,
               minY: yMin,
               maxY: yMax,
+              // 手動範囲の外にはみ出た線・点は描画しない
+              clipData: _isManualY ? const FlClipData.all() : const FlClipData.none(),
               gridData: FlGridData(
                 show: true,
-                drawVerticalLine: false,
-                getDrawingHorizontalLine: (_) => FlLine(color: Colors.white.withValues(alpha: 0.05), strokeWidth: 1),
+                horizontalInterval: yInterval,
+                verticalInterval: interval,
+                getDrawingHorizontalLine: (_) => FlLine(color: gridColor, strokeWidth: 1),
+                getDrawingVerticalLine: (_) => FlLine(color: gridColor, strokeWidth: 1, dashArray: [3, 4]),
               ),
               borderData: FlBorderData(show: false),
               titlesData: FlTitlesData(
@@ -168,7 +200,9 @@ class _TimeChartState extends State<TimeChart> {
                     reservedSize: 48,
                     interval: yInterval,
                     getTitlesWidget: (value, meta) {
-                      if (value == meta.min || value == meta.max) return const SizedBox.shrink();
+                      if (!_isManualY && (value == meta.min || value == meta.max)) {
+                        return const SizedBox.shrink();
+                      }
                       return Text(
                         _formatTime(value),
                         style: const TextStyle(fontSize: 10, color: Color(0xFF8888AA)),
@@ -346,8 +380,106 @@ class _TimeChartState extends State<TimeChart> {
             if (picked != null) { setState(() => _endDate = picked); _saveDates(); }
           },
         ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: _DateChip(
+                icon: Icons.height,
+                label: _isManualY
+                    ? '${_formatTime(_yMinManual!)}〜${_formatTime(_yMaxManual!)}'
+                    : '縦軸 自動',
+                onTap: _showYRangeDialog,
+              ),
+            ),
+          ),
+        ),
       ],
     );
+  }
+
+  /// "11.25" や "1:02.50" を秒に変換
+  double? _parseTime(String text) {
+    final t = text.trim();
+    if (t.isEmpty) return null;
+    if (t.contains(':')) {
+      final parts = t.split(':');
+      if (parts.length != 2) return null;
+      final m = int.tryParse(parts[0]);
+      final sec = double.tryParse(parts[1]);
+      if (m == null || sec == null) return null;
+      return m * 60 + sec;
+    }
+    return double.tryParse(t);
+  }
+
+  Future<void> _showYRangeDialog() async {
+    final minCtrl = TextEditingController(text: _isManualY ? _formatTime(_yMinManual!) : '');
+    final maxCtrl = TextEditingController(text: _isManualY ? _formatTime(_yMaxManual!) : '');
+    String? error;
+
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('縦軸の範囲', style: TextStyle(fontSize: 16)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: maxCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: '上限（遅い側）', hintText: '例: 12.00 / 1:05.00'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: minCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: '下限（速い側）', hintText: '例: 11.00 / 0:58.00'),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 8),
+                Text(error!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, 'auto'), child: const Text('自動に戻す')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('キャンセル')),
+            TextButton(
+              onPressed: () {
+                final lo = _parseTime(minCtrl.text);
+                final hi = _parseTime(maxCtrl.text);
+                if (lo == null || hi == null) {
+                  setDialogState(() => error = '上限・下限の両方を入力してください');
+                  return;
+                }
+                if (lo >= hi) {
+                  setDialogState(() => error = '下限は上限より小さくしてください');
+                  return;
+                }
+                Navigator.pop(ctx, 'ok');
+              },
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+    if (result == 'auto') {
+      setState(() { _yMinManual = null; _yMaxManual = null; });
+      _saveYRange();
+    } else if (result == 'ok') {
+      setState(() {
+        _yMinManual = _parseTime(minCtrl.text);
+        _yMaxManual = _parseTime(maxCtrl.text);
+      });
+      _saveYRange();
+    }
   }
 
   List<FlSpot> _calcTrendLine(List<FlSpot> spots, double maxX) {
@@ -416,7 +548,8 @@ class _TrendEndLabelPainter extends FlDotPainter {
 class _DateChip extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
-  const _DateChip({required this.label, required this.onTap});
+  final IconData icon;
+  const _DateChip({required this.label, required this.onTap, this.icon = Icons.calendar_today_outlined});
 
   @override
   Widget build(BuildContext context) {
@@ -432,7 +565,7 @@ class _DateChip extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.calendar_today_outlined, size: 11, color: Theme.of(context).colorScheme.primary),
+            Icon(icon, size: 11, color: Theme.of(context).colorScheme.primary),
             const SizedBox(width: 4),
             Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF8888AA))),
           ],
